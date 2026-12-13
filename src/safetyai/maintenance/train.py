@@ -160,8 +160,9 @@ def main() -> None:
     df = load_dataset(args.source, path=args.csv, seed=args.seed)
     report = train(df, source=args.source, seed=args.seed)
     print(json.dumps({k: report[k] for k in
-                      ("data_source", "n_rows", "test_metrics", "cv5_pr_auc_mean",
-                       "failure_mode_metrics")}, indent=2))
+                      ("data_source", "n_rows", "failure_rate", "test_metrics",
+                       "baseline_logreg_test_metrics", "cv5_pr_auc_mean", "cv5_pr_auc_std",
+                       "permutation_importance_pr_auc", "failure_mode_metrics")}, indent=2))
     print(f"Saved model to {MAINTENANCE_MODEL_PATH}")
 
 
