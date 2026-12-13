@@ -31,21 +31,34 @@ packaged with **Docker**.
 
 ## Results
 
-> Fill these in from `reports/*.json` after you train (see below). Only report numbers from
-> the **real** datasets; numbers from the simulator are for pipeline testing only.
+### Predictive maintenance
 
-**Predictive maintenance** (AI4I 2020, 10,000 readings, 3.4% failures, stratified 20% test set)
+Official AI4I 2020 data: 10,000 readings, 3.4% failures, stratified 20% test set
+(2,000 readings, 68 failures). Produced by CI on every push.
 
 | Model | ROC-AUC | PR-AUC | Recall | Precision | F1 |
 |---|---|---|---|---|---|
-| Logistic regression (baseline) | _ | _ | _ | _ | _ |
-| HistGradientBoosting + engineered features | _ | _ | _ | _ | _ |
+| Logistic regression (baseline) | 0.936 | 0.441 | 0.50 | 0.43 | 0.46 |
+| **HistGradientBoosting + engineered features** | **0.980** | **0.902** | **0.84** | **0.84** | **0.84** |
 
-**PPE detection** (Construction-PPE, 200 validation images, YOLO11n, 640 px)
+- The model catches **57 of 68 failures** with only 11 false alarms, against 34 caught and 46
+  false alarms for the baseline.
+- 5-fold cross-validated PR-AUC: **0.887 ± 0.018**.
+- Failure-mode diagnosis: F1 = 1.00 for heat-dissipation, power and overstrain failures.
+  Tool-wear failures (F1 = 0) are random within the 200–240 min replacement window by
+  design, so the model can't predict them; the rule-based "schedule tool replacement"
+  alert covers this case.
+- Most important features (permutation importance): rotational speed, temperature
+  difference, and the engineered tool strain and power features.
 
-| mAP50 | mAP50-95 | Precision | Recall |
-|---|---|---|---|
-| _ | _ | _ | _ |
+### PPE detection
+
+Construction-PPE, 200 validation images, YOLO11n.
+
+| Run | mAP50 | mAP50-95 | Precision | Recall |
+|---|---|---|---|---|
+| CPU smoke test (5 epochs, 416 px) | 0.572 | 0.375 | 0.815 | 0.520 |
+| Full training (100 epochs, 640 px, GPU) | _run [Colab guide](docs/train_on_colab.md)_ | | | |
 
 ## Key design decisions
 
