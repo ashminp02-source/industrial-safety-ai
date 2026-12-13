@@ -94,7 +94,7 @@ pip install -e ".[all]"
 
 ```bash
 make train-maintenance        # downloads AI4I 2020 from UCI, trains, writes reports/
-make train-ppe                # downloads Construction-PPE, fine-tunes YOLO11n (GPU recommended)
+make train-ppe                # downloads Construction-PPE, fine-tunes YOLO11s (GPU recommended)
 make test
 make dashboard                # http://localhost:8501
 make api                      # http://localhost:8000/docs
