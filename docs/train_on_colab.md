@@ -11,10 +11,12 @@
 ```
 
 ```python
-!python -m safetyai.vision.train --epochs 100 --imgsz 640 --batch 16 --device 0
+!python -m safetyai.vision.train --imgsz 640 --batch 16 --device 0
 ```
 
-This takes about 30 to 45 minutes on a T4 and saves:
+This fine-tunes YOLO11s for up to 150 epochs. Early stopping ends training when validation
+mAP stops improving for 30 epochs, which prevents overfitting. It takes about 45 to 75 minutes
+on a T4 and saves:
 
 - `models/ppe_yolo.pt`: the trained weights
 - `reports/ppe_metrics.json`: mAP, precision, recall and per-class scores

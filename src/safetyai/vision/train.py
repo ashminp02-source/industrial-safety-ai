@@ -6,7 +6,7 @@ downloads automatically on first use.
 
 Usage::
 
-    python -m safetyai.vision.train --epochs 100 --device 0      # GPU (e.g. free Colab T4)
+    python -m safetyai.vision.train --device 0                  # GPU (e.g. free Colab T4)
     python -m safetyai.vision.train --epochs 1 --imgsz 320 --fraction 0.1 --device cpu  # smoke
 """
 
@@ -25,14 +25,16 @@ DATASET_YAML = "construction-ppe.yaml"
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--model", default="yolo11n.pt", help="pretrained checkpoint to fine-tune")
+    p.add_argument("--model", default="yolo11s.pt", help="pretrained checkpoint to fine-tune")
     p.add_argument("--data", default=DATASET_YAML)
-    p.add_argument("--epochs", type=int, default=100)
+    p.add_argument("--epochs", type=int, default=150)
     p.add_argument("--imgsz", type=int, default=640)
     p.add_argument("--batch", type=int, default=16)
     p.add_argument("--device", default=None, help="'cpu', '0', ... (auto when omitted)")
     p.add_argument("--fraction", type=float, default=1.0, help="fraction of train set to use")
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--patience", type=int, default=30,
+                   help="early stopping: stop after N epochs without val improvement")
     args = p.parse_args()
 
     from ultralytics import YOLO
@@ -41,7 +43,7 @@ def main() -> None:
     model = YOLO(args.model)
     model.train(
         data=args.data, epochs=args.epochs, imgsz=args.imgsz, batch=args.batch,
-        device=args.device, fraction=args.fraction, seed=args.seed, patience=20,
+        device=args.device, fraction=args.fraction, seed=args.seed, patience=args.patience,
         project=str(ROOT / "runs"), name="ppe", exist_ok=True, plots=True,
     )
     best = Path(model.trainer.best)

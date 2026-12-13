@@ -28,7 +28,7 @@ needed to reproduce any result.
 
 ## Pretrained weights
 
-- YOLO11n COCO checkpoint (`yolo11n.pt`), from Ultralytics GitHub releases, AGPL-3.0.
+- YOLO11s COCO checkpoint (`yolo11s.pt`; `yolo11n.pt` for the quick CPU test), from Ultralytics GitHub releases, AGPL-3.0.
 
 ## Useful open datasets for extending the project
 

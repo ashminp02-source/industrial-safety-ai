@@ -20,7 +20,9 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
+    accuracy_score,
     average_precision_score,
+    balanced_accuracy_score,
     confusion_matrix,
     f1_score,
     fbeta_score,
@@ -44,9 +46,12 @@ PREDICTED_MODES = ["TWF", "HDF", "PWF", "OSF"]
 
 
 def make_model(seed: int = 42) -> HistGradientBoostingClassifier:
+    # Regularised against overfitting: small trees, a minimum leaf size, an L2 penalty and
+    # early stopping on an internal validation split.
     return HistGradientBoostingClassifier(
-        max_iter=300, learning_rate=0.05, max_leaf_nodes=31,
-        class_weight="balanced", random_state=seed,
+        max_iter=500, learning_rate=0.05, max_leaf_nodes=15, min_samples_leaf=30,
+        l2_regularization=1.0, early_stopping=True, validation_fraction=0.15,
+        n_iter_no_change=30, class_weight="balanced", random_state=seed,
     )
 
 
@@ -62,6 +67,8 @@ def binary_metrics(y_true, proba, threshold) -> dict:
     pred = (proba >= threshold).astype(int)
     tn, fp, fn, tp = confusion_matrix(y_true, pred, labels=[0, 1]).ravel()
     return {
+        "accuracy": round(accuracy_score(y_true, pred), 4),
+        "balanced_accuracy": round(balanced_accuracy_score(y_true, pred), 4),
         "roc_auc": round(roc_auc_score(y_true, proba), 4),
         "pr_auc": round(average_precision_score(y_true, proba), 4),
         "threshold": round(threshold, 4),
@@ -100,6 +107,28 @@ def train(df: pd.DataFrame, source: str, seed: int = 42, out_path: Path = MAINTE
     test_proba = model.predict_proba(x_te)[:, 1]
     metrics = binary_metrics(y_te, test_proba, threshold)
 
+    # Overfitting check: the same model scored on data it was trained on vs. unseen test data.
+    train_metrics = binary_metrics(y_fit, model.predict_proba(x_fit)[:, 1], threshold)
+    overfit = {
+        k: {"train": train_metrics[k], "test": metrics[k],
+            "gap": round(train_metrics[k] - metrics[k], 4)}
+        for k in ("accuracy", "balanced_accuracy", "roc_auc", "pr_auc", "recall")
+    }
+
+    # Tool-wear failures happen at a random point of the 200-240 min replacement window and
+    # random failures are 0.1% noise, so neither is predictable from one reading. Recall on
+    # failures with a physical cause (heat, power, overstrain) shows what the model can learn.
+    test_pred = test_proba >= threshold
+    physical = m_te[:, 1:].max(axis=1) == 1  # HDF, PWF, OSF
+    unpredictable_only = (y_te == 1) & ~physical
+    failure_breakdown = {
+        "physical_failures": int(physical.sum()),
+        "physical_failures_caught": int(test_pred[physical].sum()),
+        "recall_physical_failures": round(float(test_pred[physical].mean()), 4),
+        "tool_wear_or_random_only_failures": int(unpredictable_only.sum()),
+        "tool_wear_or_random_only_caught": int(test_pred[unpredictable_only].sum()),
+    }
+
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
     cv_pr_auc = cross_val_score(make_model(seed), x_tr, y_tr, cv=cv, scoring="average_precision")
 
@@ -131,6 +160,8 @@ def train(df: pd.DataFrame, source: str, seed: int = 42, out_path: Path = MAINTE
         "test_size": int(len(y_te)),
         "model": "HistGradientBoostingClassifier",
         "test_metrics": metrics,
+        "failure_breakdown_test": failure_breakdown,
+        "overfitting_check": overfit,
         "baseline_logreg_test_metrics": base_metrics,
         "cv5_pr_auc_mean": round(float(cv_pr_auc.mean()), 4),
         "cv5_pr_auc_std": round(float(cv_pr_auc.std()), 4),
@@ -161,6 +192,7 @@ def main() -> None:
     report = train(df, source=args.source, seed=args.seed)
     print(json.dumps({k: report[k] for k in
                       ("data_source", "n_rows", "failure_rate", "test_metrics",
+                       "failure_breakdown_test", "overfitting_check",
                        "baseline_logreg_test_metrics", "cv5_pr_auc_mean", "cv5_pr_auc_std",
                        "permutation_importance_pr_auc", "failure_mode_metrics")}, indent=2))
     print(f"Saved model to {MAINTENANCE_MODEL_PATH}")

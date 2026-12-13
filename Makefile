@@ -19,7 +19,7 @@ train-maintenance-sim:
 
 # Construction-PPE dataset auto-downloads. Use a GPU (free Colab T4 is enough).
 train-ppe:
-	python -m safetyai.vision.train --epochs 100 --imgsz 640
+	python -m safetyai.vision.train --imgsz 640
 
 api:
 	uvicorn safetyai.api:app --reload
