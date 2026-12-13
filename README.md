@@ -36,29 +36,33 @@ packaged with **Docker**.
 Official AI4I 2020 data: 10,000 readings, 3.4% failures, stratified 20% test set
 (2,000 readings, 68 failures). Produced by CI on every push.
 
-| Model | ROC-AUC | PR-AUC | Recall | Precision | F1 |
-|---|---|---|---|---|---|
-| Logistic regression (baseline) | 0.936 | 0.441 | 0.50 | 0.43 | 0.46 |
-| **HistGradientBoosting + engineered features** | **0.980** | **0.902** | **0.84** | **0.84** | **0.84** |
+| Model | Accuracy | Balanced acc. | ROC-AUC | PR-AUC | Recall | Precision | F1 |
+|---|---|---|---|---|---|---|---|
+| Logistic regression (baseline) | 0.960 | 0.738 | 0.936 | 0.441 | 0.50 | 0.43 | 0.46 |
+| **Regularised gradient boosting** | **0.991** | **0.910** | **0.971** | **0.868** | **0.82** | **0.90** | **0.86** |
 
-- The model catches **57 of 68 failures** with only 11 false alarms, against 34 caught and 46
-  false alarms for the baseline.
-- 5-fold cross-validated PR-AUC: **0.887 ± 0.018**.
-- Failure-mode diagnosis: F1 = 1.00 for heat-dissipation, power and overstrain failures.
-  Tool-wear failures (F1 = 0) are random within the 200–240 min replacement window by
-  design, so the model can't predict them; the rule-based "schedule tool replacement"
-  alert covers this case.
-- Most important features (permutation importance): rotational speed, temperature
-  difference, and the engineered tool strain and power features.
+- **96.5% recall on failures with a physical cause** (heat dissipation, power, overstrain):
+  55 of 57 caught, with only 6 false alarms in 2,000 readings.
+- Most of the remaining misses are tool-wear and random failures. The dataset makes them
+  random by design (tool wear fails at a random point in a 200–240 min window, and random
+  failures are 0.1% noise), so no model can predict them from a single reading. The
+  rule-based "schedule tool replacement" alert covers tool wear.
+- **No overfitting:** train vs. test accuracy is 0.992 vs. 0.991, and ROC-AUC is 0.999 vs.
+  0.971. Regularisation (small trees, minimum leaf size, L2 penalty, early stopping) cut the
+  train/test gap without losing test accuracy. 5-fold cross-validated PR-AUC is
+  0.870 ± 0.027, so results are stable across data splits.
+- Failure-mode diagnosis: recall 1.00 for heat-dissipation, power and overstrain failures.
+- Why not just report accuracy: only 3.4% of readings are failures, so a model that always
+  predicts "no failure" already scores 96.6%. PR-AUC and recall are the honest metrics here.
 
 ### PPE detection
 
-Construction-PPE, 200 validation images, YOLO11n.
+Construction-PPE, 200 validation images.
 
 | Run | mAP50 | mAP50-95 | Precision | Recall |
 |---|---|---|---|---|
-| CPU smoke test (5 epochs, 416 px) | 0.572 | 0.375 | 0.815 | 0.520 |
-| Full training (100 epochs, 640 px, GPU) | _run [Colab guide](docs/train_on_colab.md)_ | | | |
+| CPU smoke test (YOLO11n, 5 epochs, 416 px) | 0.572 | 0.375 | 0.815 | 0.520 |
+| Full training (YOLO11s, up to 150 epochs with early stopping, 640 px, GPU) | _run [Colab guide](docs/train_on_colab.md)_ | | | |
 
 ## Key design decisions
 
