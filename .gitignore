@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Data, weights and training runs are reproducible from scripts, so they are not committed.
+data/*
+!data/.gitkeep
+models/*
+!models/.gitkeep
+runs/
+datasets/
+*.pt
+reports/events.csv
+reports/*.json

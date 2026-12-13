@@ -1,0 +1,21 @@
+# Site safety policy used by the PPE compliance checker.
+# Each zone lists the PPE every person in it must wear.
+# Item names match the Construction-PPE dataset classes:
+#   helmet, gloves, vest, boots, goggles (violations: no_helmet, no_gloves, ...)
+
+default_zone: construction
+
+zones:
+  construction:
+    required_ppe: [helmet, vest, boots]
+  welding_bay:
+    required_ppe: [helmet, goggles, gloves, vest]
+  warehouse:
+    required_ppe: [vest, boots]
+
+# A person whose box is within this many person-heights of a forklift box
+# triggers a "near forklift" alert.
+forklift_proximity_person_heights: 1.0
+
+# Detections below this confidence are ignored.
+min_confidence: 0.35
