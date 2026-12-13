@@ -19,6 +19,7 @@ def client(tmp_path_factory):
     config.MAINTENANCE_MODEL_PATH = model_path
     config.PPE_WEIGHTS_PATH = tmp / "missing.pt"
     api = importlib.reload(api)
+    api.INCIDENT_DB = tmp / "incidents.db"
     return TestClient(api.app)
 
 
@@ -47,3 +48,23 @@ def test_predict_validates_input(client):
 def test_ppe_without_weights_returns_503(client):
     r = client.post("/ppe/check", files={"file": ("x.png", b"not-an-image", "image/png")})
     assert r.status_code in {400, 503}
+
+
+def test_predict_batch_csv(client):
+    from safetyai.maintenance.data import simulate_ai4i
+
+    csv = simulate_ai4i(50, seed=9).to_csv(index=False).encode()
+    r = client.post("/maintenance/predict-batch", files={"file": ("s.csv", csv, "text/csv")})
+    assert r.status_code == 200
+    assert r.json()["rows"] == 50
+
+
+def test_predict_batch_bad_csv(client):
+    bad = {"file": ("s.csv", b"a,b\n1,2", "text/csv")}
+    r = client.post("/maintenance/predict-batch", files=bad)
+    assert r.status_code == 400
+
+
+def test_incidents_endpoints(client):
+    assert client.get("/incidents").json() == []
+    assert client.get("/incidents/summary").json()["total"] == 0

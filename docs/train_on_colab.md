@@ -1,5 +1,9 @@
 # Train the PPE detector on a free Colab GPU
 
+**Easiest:** open [the ready-made notebook](https://colab.research.google.com/github/ashminp02-source/industrial-safety-ai/blob/main/notebooks/train_ppe_colab.ipynb), choose **Runtime → Change runtime type → T4 GPU**, then **Runtime → Run all**.
+
+Manual steps:
+
 1. Open https://colab.research.google.com, create a notebook, then choose
    **Runtime → Change runtime type → T4 GPU**.
 2. Run these cells:

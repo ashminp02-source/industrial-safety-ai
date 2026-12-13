@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 from functools import lru_cache
 from typing import Literal
 
@@ -11,6 +12,9 @@ from pydantic import BaseModel, Field
 
 from safetyai import __version__
 from safetyai.config import MAINTENANCE_MODEL_PATH, PPE_WEIGHTS_PATH
+from safetyai.events import DEFAULT_DB
+
+INCIDENT_DB = DEFAULT_DB
 
 app = FastAPI(
     title="SafetyAI API",
@@ -61,6 +65,39 @@ def predict_failure(reading: SensorIn) -> dict:
     from safetyai.maintenance.predict import SensorReading
 
     return maintenance_predictor().assess(SensorReading(**reading.model_dump())).to_dict()
+
+
+@app.post("/maintenance/predict-batch")
+async def predict_failure_batch(file: UploadFile = File(...)) -> dict:
+    """Score a CSV export of readings (AI4I or snake_case column names)."""
+    import pandas as pd
+
+    try:
+        df = pd.read_csv(io.BytesIO(await file.read()))
+        scored = maintenance_predictor().assess_frame(df)
+    except (KeyError, ValueError, pd.errors.ParserError) as e:
+        raise HTTPException(400, f"Could not score CSV: {e}") from e
+    return {
+        "rows": int(len(scored)),
+        "alert_counts": scored["alert_level"].value_counts().to_dict(),
+        "results": scored.to_dict(orient="records"),
+    }
+
+
+@app.get("/incidents")
+def list_incidents(limit: int = Query(100, ge=1, le=5000)) -> list[dict]:
+    from safetyai.events import IncidentStore
+
+    df = IncidentStore(INCIDENT_DB).frame().head(limit)
+    df["ts_utc"] = df["ts_utc"].astype(str)
+    return df.to_dict(orient="records")
+
+
+@app.get("/incidents/summary")
+def incidents_summary() -> dict:
+    from safetyai.events import IncidentStore
+
+    return IncidentStore(INCIDENT_DB).summary()
 
 
 @app.post("/ppe/check")

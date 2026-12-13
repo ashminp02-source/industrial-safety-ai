@@ -1,18 +1,19 @@
-"""Run PPE compliance checks on images, videos or a webcam.
+"""PPE compliance check on single images.
 
 Usage::
 
     python -m safetyai.vision.detect --source site.jpg --zone construction --save out.jpg
-    python -m safetyai.vision.detect --source cctv.mp4 --events reports/events.csv
-    python -m safetyai.vision.detect --source 0          # webcam
+
+For video files, webcams and CCTV streams use the live monitor (tracking, alert
+confirmation, incident database)::
+
+    python -m safetyai.vision.monitor --source rtsp://camera/stream --camera gate-1
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
-import time
-from datetime import datetime, timezone
+import json
 from pathlib import Path
 
 import cv2
@@ -21,37 +22,67 @@ import numpy as np
 from safetyai.config import PPE_WEIGHTS_PATH
 from safetyai.vision.compliance import ComplianceReport, Detection, ZonePolicy, evaluate
 
-GREEN, RED, ORANGE = (40, 180, 40), (40, 40, 220), (0, 140, 255)
+GREEN, RED, ORANGE, YELLOW = (40, 180, 40), (40, 40, 220), (0, 140, 255), (0, 215, 255)
+SHORT = {"missing": "no {}", "unseen": "{}?", "restricted": "IN {}"}
 
 
 class PPEDetector:
     def __init__(self, weights: Path | str = PPE_WEIGHTS_PATH, policy: ZonePolicy | None = None,
-                 imgsz: int = 640):
+                 imgsz: int = 640, device: str | None = None):
         from ultralytics import YOLO  # heavy import kept local
 
         self.model = YOLO(str(weights))
         self.policy = policy or ZonePolicy.load()
         self.imgsz = imgsz
+        self.device = device
 
-    def detect(self, image: np.ndarray) -> list[Detection]:
-        result = self.model.predict(image, imgsz=self.imgsz, conf=self.policy.min_confidence,
-                                    verbose=False)[0]
-        names = result.names
+    def _to_detections(self, result) -> list[Detection]:
+        names, boxes = result.names, result.boxes
+        ids = boxes.id.int().tolist() if boxes.id is not None else [None] * len(boxes)
         return [
-            Detection(names[int(c)], float(s), tuple(map(float, b)))
-            for b, s, c in zip(result.boxes.xyxy.tolist(), result.boxes.conf.tolist(),
-                               result.boxes.cls.tolist())
+            Detection(names[int(c)], float(s), tuple(map(float, b)), tid)
+            for b, s, c, tid in zip(boxes.xyxy.tolist(), boxes.conf.tolist(),
+                                    boxes.cls.tolist(), ids)
         ]
 
-    def check(self, image: np.ndarray, zone: str | None = None
+    def detect(self, image: np.ndarray, track: bool = False) -> list[Detection]:
+        kwargs = dict(imgsz=self.imgsz, conf=self.policy.min_confidence, verbose=False,
+                      device=self.device)
+        if track:
+            result = self.model.track(image, persist=True, tracker="bytetrack.yaml",
+                                      **kwargs)[0]
+        else:
+            result = self.model.predict(image, **kwargs)[0]
+        return self._to_detections(result)
+
+    def check(self, image: np.ndarray, zone: str | None = None, track: bool = False
               ) -> tuple[ComplianceReport, np.ndarray, list[Detection]]:
-        dets = self.detect(image)
-        report = evaluate(dets, self.policy, zone)
-        return report, annotate(image, report, dets), dets
+        dets = self.detect(image, track=track)
+        h, w = image.shape[:2]
+        report = evaluate(dets, self.policy, zone, image_size=(w, h))
+        return report, annotate(image, report, dets, self.policy), dets
 
 
-def annotate(image: np.ndarray, report: ComplianceReport, dets: list[Detection]) -> np.ndarray:
+def _short(code: str) -> str:
+    if code == "near_forklift":
+        return "FORKLIFT"
+    kind, _, arg = code.partition(":")
+    return SHORT[kind].format(arg)
+
+
+def annotate(image: np.ndarray, report: ComplianceReport, dets: list[Detection],
+             policy: ZonePolicy | None = None) -> np.ndarray:
     out = image.copy()
+    h, w = out.shape[:2]
+    if policy:
+        for name, poly in policy.restricted_areas.items():
+            pts = np.array([[int(x * w), int(y * h)] for x, y in poly], np.int32)
+            overlay = out.copy()
+            cv2.fillPoly(overlay, [pts], YELLOW)
+            out = cv2.addWeighted(overlay, 0.18, out, 0.82, 0)
+            cv2.polylines(out, [pts], True, YELLOW, 2)
+            cv2.putText(out, f"RESTRICTED: {name}", tuple(pts[0]), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.6, YELLOW, 2)
     for d in dets:
         if d.label == "forklift":
             x1, y1, x2, y2 = map(int, d.box)
@@ -62,84 +93,31 @@ def annotate(image: np.ndarray, report: ComplianceReport, dets: list[Detection])
         x1, y1, x2, y2 = map(int, p.box)
         color = GREEN if p.compliant else RED
         cv2.rectangle(out, (x1, y1), (x2, y2), color, 3)
-        issues = [f"no {i}" for i in p.missing] + [f"{i}?" for i in p.not_detected]
-        if p.near_forklift:
-            issues.append("FORKLIFT")
-        text = f"#{p.person_id} OK" if p.compliant else f"#{p.person_id} " + ",".join(issues)
+        text = f"#{p.person_id} " + ("OK" if p.compliant else ",".join(map(_short, p.issues)))
         cv2.putText(out, text, (x1, max(18, y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
-    banner = f"Zone: {report.zone} | people: {len(report.people)} | " \
-             f"compliance: {report.compliance_rate:.0%}"
-    cv2.rectangle(out, (0, 0), (out.shape[1], 28), (30, 30, 30), -1)
+    banner = (f"Zone: {report.zone} | people: {len(report.people)} | "
+              f"compliance: {report.compliance_rate:.0%}")
+    cv2.rectangle(out, (0, 0), (w, 28), (30, 30, 30), -1)
     cv2.putText(out, banner, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
     return out
 
 
-def run_stream(detector: PPEDetector, source: str, zone: str | None, events_csv: Path | None,
-               save: Path | None, show: bool, cooldown_s: float = 5.0) -> None:
-    cap = cv2.VideoCapture(int(source) if source.isdigit() else source)
-    writer, last_logged = None, {}
-    log = None
-    if events_csv:
-        events_csv.parent.mkdir(parents=True, exist_ok=True)
-        new = not events_csv.exists()
-        log_file = events_csv.open("a", newline="")
-        log = csv.writer(log_file)
-        if new:
-            log.writerow(["timestamp_utc", "source", "frame", "zone", "violation"])
-    frame_no = 0
-    while True:
-        ok, frame = cap.read()
-        if not ok:
-            break
-        frame_no += 1
-        report, vis, _ = detector.check(frame, zone)
-        now = time.monotonic()
-        for v in report.violations:
-            # Person ids are per-frame, so de-duplicate on the violation type.
-            key = v.split(": ", 1)[1]
-            if log and now - last_logged.get(key, -1e9) >= cooldown_s:
-                log.writerow([datetime.now(timezone.utc).isoformat(timespec="seconds"), source,
-                              frame_no, report.zone, v])
-                last_logged[key] = now
-        if save:
-            if writer is None:
-                fps = cap.get(cv2.CAP_PROP_FPS) or 25
-                writer = cv2.VideoWriter(str(save), cv2.VideoWriter_fourcc(*"mp4v"), fps,
-                                         (vis.shape[1], vis.shape[0]))
-            writer.write(vis)
-        if show:
-            cv2.imshow("SafetyAI PPE monitor (q to quit)", vis)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
-                break
-    cap.release()
-    if writer:
-        writer.release()
-    if log:
-        log_file.close()
-    cv2.destroyAllWindows()
-
-
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("--source", required=True, help="image, video file, stream URL or webcam index")
+    p.add_argument("--source", required=True, help="image file")
     p.add_argument("--weights", default=str(PPE_WEIGHTS_PATH))
     p.add_argument("--zone", default=None)
-    p.add_argument("--save", type=Path, help="write annotated image/video here")
-    p.add_argument("--events", type=Path, help="append violation events to this CSV")
-    p.add_argument("--show", action="store_true", help="display a live window")
+    p.add_argument("--save", type=Path, help="write the annotated image here")
     args = p.parse_args()
 
-    detector = PPEDetector(args.weights)
-    if Path(args.source).suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp", ".webp"}:
-        image = cv2.imread(args.source)
-        if image is None:
-            raise SystemExit(f"Cannot read image {args.source}")
-        report, vis, _ = detector.check(image, args.zone)
-        print(report.to_dict())
-        if args.save:
-            cv2.imwrite(str(args.save), vis)
-    else:
-        run_stream(detector, args.source, args.zone, args.events, args.save, args.show)
+    image = cv2.imread(args.source)
+    if image is None:
+        raise SystemExit(f"Cannot read image {args.source}. For video/camera streams use "
+                         "`python -m safetyai.vision.monitor`.")
+    report, vis, _ = PPEDetector(args.weights).check(image, args.zone)
+    print(json.dumps(report.to_dict(), indent=2))
+    if args.save:
+        cv2.imwrite(str(args.save), vis)
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ PERSON = "person"
 FORKLIFT = "forklift"
 
 Box = tuple[float, float, float, float]  # x1, y1, x2, y2 in pixels
+Polygon = list[tuple[float, float]]      # (x, y) vertices, normalised to 0..1 of the frame
 
 
 @dataclass
@@ -31,6 +32,7 @@ class Detection:
     label: str
     confidence: float
     box: Box
+    track_id: int | None = None  # set when a tracker (ByteTrack) follows the object
 
     def __post_init__(self) -> None:
         self.label = self.label.lower()
@@ -44,10 +46,35 @@ class PersonStatus:
     missing: list[str]            # explicitly detected as not worn (no_* class)
     not_detected: list[str]       # required, but neither worn nor missing was seen
     near_forklift: bool
+    restricted_areas: list[str] = field(default_factory=list)
+
+    @property
+    def issues(self) -> list[str]:
+        """Machine-readable violation codes, used for alert de-duplication and storage."""
+        out = [f"missing:{i}" for i in self.missing]
+        out += [f"unseen:{i}" for i in self.not_detected]
+        if self.near_forklift:
+            out.append("near_forklift")
+        out += [f"restricted:{a}" for a in self.restricted_areas]
+        return out
 
     @property
     def compliant(self) -> bool:
-        return not self.missing and not self.not_detected and not self.near_forklift
+        return not self.issues
+
+
+ISSUE_TEXT = {
+    "missing": "missing {}",
+    "unseen": "{} not visible",
+    "restricted": "inside restricted area '{}'",
+}
+
+
+def describe_issue(code: str) -> str:
+    if code == "near_forklift":
+        return "too close to forklift"
+    kind, _, arg = code.partition(":")
+    return ISSUE_TEXT[kind].format(arg)
 
 
 @dataclass
@@ -59,13 +86,8 @@ class ComplianceReport:
 
     @property
     def violations(self) -> list[str]:
-        out = []
-        for p in self.people:
-            out += [f"Person {p.person_id}: missing {item}" for item in p.missing]
-            out += [f"Person {p.person_id}: {item} not visible" for item in p.not_detected]
-            if p.near_forklift:
-                out.append(f"Person {p.person_id}: too close to forklift")
-        return out
+        return [f"Person {p.person_id}: {describe_issue(c)}" for p in self.people
+                for c in p.issues]
 
     @property
     def compliance_rate(self) -> float:
@@ -79,6 +101,7 @@ class ComplianceReport:
         d["compliance_rate"] = round(self.compliance_rate, 3)
         for p, raw in zip(self.people, d["people"]):
             raw["compliant"] = p.compliant
+            raw["issues"] = p.issues
         return d
 
 
@@ -88,6 +111,8 @@ class ZonePolicy:
     default_zone: str
     forklift_distance: float = 1.0
     min_confidence: float = 0.35
+    flag_unseen_ppe: bool = False
+    restricted_areas: dict[str, Polygon] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path = CONFIGS_DIR / "zone_policy.yaml") -> ZonePolicy:
@@ -97,6 +122,9 @@ class ZonePolicy:
             default_zone=cfg["default_zone"],
             forklift_distance=cfg.get("forklift_proximity_person_heights", 1.0),
             min_confidence=cfg.get("min_confidence", 0.35),
+            flag_unseen_ppe=cfg.get("flag_unseen_ppe", False),
+            restricted_areas={k: [tuple(pt) for pt in v]
+                              for k, v in (cfg.get("restricted_areas") or {}).items()},
         )
 
     def required(self, zone: str | None) -> list[str]:
@@ -115,11 +143,32 @@ def _overlap_fraction(inner: Box, outer: Box) -> float:
     return inter / area
 
 
-def _box_gap(a: Box, b: Box) -> float:
-    """Shortest distance between two boxes (0 if they overlap)."""
-    dx = max(0.0, max(a[0], b[0]) - min(a[2], b[2]))
-    dy = max(0.0, max(a[1], b[1]) - min(a[3], b[3]))
-    return (dx**2 + dy**2) ** 0.5
+def near_forklift(person: Box, forklift: Box, distance: float) -> bool:
+    """Ground-plane proximity check for a fixed CCTV camera.
+
+    In a 2D image a far-away worker can overlap a nearby forklift. Objects on the same floor
+    at a similar distance from the camera have their ground contact (box bottom) at a similar
+    image height, so both the horizontal gap and the ground-line difference must be within
+    ``distance`` person-heights. The forklift's own driver (box mostly inside the forklift)
+    is not a pedestrian and is ignored.
+    """
+    height = max(1e-9, person[3] - person[1])
+    if _overlap_fraction(person, forklift) >= 0.5:
+        return False
+    horizontal_gap = max(0.0, max(person[0], forklift[0]) - min(person[2], forklift[2]))
+    ground_gap = abs(person[3] - forklift[3])
+    return horizontal_gap <= distance * height and ground_gap <= distance * height
+
+
+def point_in_polygon(x: float, y: float, poly: Polygon) -> bool:
+    """Ray casting test; ``poly`` and the point use the same coordinate system."""
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        (x1, y1), (x2, y2) = poly[i], poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
 
 
 def _dedupe_people(people: list[Detection], max_inside: float = 0.8) -> list[Detection]:
@@ -134,7 +183,12 @@ def _dedupe_people(people: list[Detection], max_inside: float = 0.8) -> list[Det
 
 
 def evaluate(detections: list[Detection], policy: ZonePolicy, zone: str | None = None,
-             min_overlap: float = 0.5) -> ComplianceReport:
+             min_overlap: float = 0.5, image_size: tuple[int, int] | None = None
+             ) -> ComplianceReport:
+    """Apply ``policy`` to one frame's detections.
+
+    ``image_size`` (width, height) is needed to check restricted-area polygons.
+    """
     zone = zone or policy.default_zone
     required = policy.required(zone)
     dets = [d for d in detections if d.confidence >= policy.min_confidence]
@@ -155,13 +209,21 @@ def evaluate(detections: list[Detection], policy: ZonePolicy, zone: str | None =
         wearing = sorted(lbl for lbl in labels if lbl in PPE_ITEMS)
         missing = sorted({VIOLATION_TO_ITEM[lbl] for lbl in labels if lbl in VIOLATION_TO_ITEM}
                          - set(wearing))
-        not_detected = sorted(set(required) - set(wearing) - set(missing))
-        height = person.box[3] - person.box[1]
-        near = any(_box_gap(person.box, f.box) <= policy.forklift_distance * height
+        not_detected = (sorted(set(required) - set(wearing) - set(missing))
+                        if policy.flag_unseen_ppe else [])
+        near = any(near_forklift(person.box, f.box, policy.forklift_distance)
                    for f in forklifts)
+        areas = []
+        if image_size and policy.restricted_areas:
+            # A person is "in" an area where their feet are: bottom-centre of the box.
+            fx = (person.box[0] + person.box[2]) / 2 / image_size[0]
+            fy = person.box[3] / image_size[1]
+            areas = [name for name, poly in policy.restricted_areas.items()
+                     if point_in_polygon(fx, fy, poly)]
+        pid = person.track_id if person.track_id is not None else i + 1
         # Only items this zone requires count as violations (no goggles is fine on a
         # construction site, not in a welding bay).
-        report.people.append(PersonStatus(i + 1, person.box, wearing,
+        report.people.append(PersonStatus(pid, person.box, wearing,
                                           [m for m in missing if m in required],
-                                          not_detected, near))
+                                          not_detected, near, areas))
     return report

@@ -15,3 +15,5 @@ datasets/
 *.pt
 reports/events.csv
 reports/*.json
+reports/snapshots/
+reports/*.db

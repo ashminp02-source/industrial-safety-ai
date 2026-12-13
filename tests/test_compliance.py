@@ -52,7 +52,8 @@ def test_zone_specific_rules(policy):
     assert weld.missing == ["goggles"]
 
 
-def test_unseen_required_item_is_flagged(policy):
+def test_unseen_required_item_is_flagged_in_strict_mode(policy):
+    policy.flag_unseen_ppe = True
     r = evaluate([person(0), item("helmet", 30, 0)], policy, "construction")
     assert r.people[0].not_detected == ["boots", "vest"]
 
@@ -80,3 +81,22 @@ def test_unknown_zone(policy):
 def test_duplicate_person_boxes_merged(policy):
     dets = [person(0), Detection("Person", 0.8, (10, 10, 90, 150))]  # partial box inside
     assert len(evaluate(dets, policy).people) == 1
+
+
+def test_unseen_item_not_flagged_by_default(policy):
+    r = evaluate([person(0), item("helmet", 30, 0)], policy, "construction")
+    assert r.people[0].not_detected == [] and r.people[0].compliant
+
+
+def test_far_worker_behind_forklift_is_not_near(policy):
+    # Small, distant worker whose box touches the forklift in the image but stands
+    # much further back (ground line 150 px above the forklift's).
+    far = person(200, y1=100, w=20, h=50)  # bottom at y=150
+    forklift = Detection("forklift", 0.9, (100, 140, 230, 300))
+    assert not evaluate([far, forklift], policy).people[0].near_forklift
+
+
+def test_forklift_driver_is_not_flagged(policy):
+    driver = person(120, y1=160, w=40, h=100)
+    forklift = Detection("forklift", 0.9, (100, 140, 230, 300))
+    assert not evaluate([driver, forklift], policy).people[0].near_forklift

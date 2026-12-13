@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 
 from safetyai.config import MAINTENANCE_MODEL_PATH, PPE_WEIGHTS_PATH, REPORTS_DIR
+from safetyai.events import DEFAULT_DB, IncidentStore
 from safetyai.maintenance.data import simulate_ai4i
 from safetyai.maintenance.predict import MaintenancePredictor, SensorReading
 
@@ -34,7 +36,8 @@ def load_detector():
     return PPEDetector()
 
 
-tab_machine, tab_ppe, tab_models = st.tabs(["Machine health", "PPE compliance", "Model cards"])
+tab_incidents, tab_machine, tab_ppe, tab_models = st.tabs(
+    ["Incidents", "Machine health", "PPE compliance", "Model cards"])
 
 with tab_machine:
     predictor = load_predictor()
@@ -78,6 +81,57 @@ with tab_machine:
                                  "Tool wear [min]", "risk", "Machine failure"]]
                          .sort_values("risk", ascending=False).head(20),
                          use_container_width=True, hide_index=True)
+
+        st.subheader("Score a shift export (CSV)")
+        st.caption("Columns: AI4I names or type, air_temp_k, process_temp_k, rpm, torque_nm, "
+                   "tool_wear_min.")
+        csv_file = st.file_uploader("Upload readings CSV", type=["csv"], key="batch_csv")
+        if csv_file:
+            try:
+                scored = predictor.assess_frame(pd.read_csv(csv_file))
+            except (KeyError, ValueError) as e:
+                st.error(f"Could not score this file: {e}")
+            else:
+                counts = scored["alert_level"].value_counts()
+                c1, c2, c3 = st.columns(3)
+                for col, lvl in zip((c1, c2, c3), ("CRITICAL", "WARNING", "OK")):
+                    col.metric(lvl, int(counts.get(lvl, 0)))
+                st.dataframe(scored.sort_values("failure_probability", ascending=False),
+                             use_container_width=True, hide_index=True)
+                st.download_button("Download scored CSV", scored.to_csv(index=False),
+                                   "scored_readings.csv", "text/csv")
+
+with tab_incidents:
+    df = IncidentStore(DEFAULT_DB).frame()
+    if df.empty:
+        st.info("No incidents recorded yet. Start the live monitor: "
+                "`python -m safetyai.vision.monitor --source <camera or video> --camera gate-1`")
+    else:
+        cams = st.multiselect("Cameras", sorted(df["camera"].unique()),
+                              default=sorted(df["camera"].unique()))
+        df = df[df["camera"].isin(cams)]
+        today = pd.Timestamp.now(tz="UTC").normalize()
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Incidents (total)", len(df))
+        c2.metric("Today", int((df["ts_utc"] >= today).sum()))
+        c3.metric("Cameras", df["camera"].nunique())
+        c4.metric("Most common", df["issue"].mode().iat[0] if len(df) else "-")
+        left, right = st.columns(2)
+        with left:
+            st.caption("Incidents per day")
+            st.bar_chart(df.groupby(df["ts_utc"].dt.date).size().rename("incidents"))
+        with right:
+            st.caption("Incidents by type")
+            st.bar_chart(df["issue"].value_counts().rename("incidents"))
+        st.dataframe(df.drop(columns=["snapshot"]), use_container_width=True, hide_index=True)
+        st.download_button("Download incident report (CSV)", df.to_csv(index=False),
+                           "incidents.csv", "text/csv")
+        st.subheader("Latest evidence")
+        cols = st.columns(3)
+        for col, (_, row) in zip(cols, df.dropna(subset=["snapshot"]).head(3).iterrows()):
+            if Path(row["snapshot"]).exists():
+                col.image(row["snapshot"], caption=f"{row['ts_utc']:%Y-%m-%d %H:%M} · "
+                          f"{row['camera']} · {row['description']}")
 
 with tab_ppe:
     detector = load_detector()

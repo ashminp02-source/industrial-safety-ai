@@ -1,4 +1,4 @@
-# Site safety policy used by the PPE compliance checker.
+# Site safety policy used by the PPE compliance checker and the live monitor.
 # Each zone lists the PPE every person in it must wear.
 # Item names match the Construction-PPE dataset classes:
 #   helmet, gloves, vest, boots, goggles (violations: no_helmet, no_gloves, ...)
@@ -13,9 +13,20 @@ zones:
   warehouse:
     required_ppe: [vest, boots]
 
-# A person whose box is within this many person-heights of a forklift box
-# triggers a "near forklift" alert.
+# A pedestrian within this many person-heights of a forklift, both sideways and in
+# depth (ground line), triggers a "near forklift" alert. The forklift driver is ignored.
 forklift_proximity_person_heights: 1.0
 
 # Detections below this confidence are ignored.
 min_confidence: 0.35
+
+# Alert only on explicit violations (the model sees "no_helmet", "no_vest", ...) by default.
+# Set true for strict mode: also alert when required PPE is not visible at all (e.g. boots
+# hidden behind a pallet). Strict mode catches more but raises more false alarms.
+flag_unseen_ppe: false
+
+# Danger zones where nobody may stand (e.g. press, crane swing radius, loading dock edge).
+# Polygons use normalised frame coordinates: (0, 0) top-left, (1, 1) bottom-right.
+# Draw them per camera; leave empty to disable.
+restricted_areas: {}
+#  press_area: [[0.70, 0.55], [0.98, 0.55], [0.98, 0.98], [0.70, 0.98]]

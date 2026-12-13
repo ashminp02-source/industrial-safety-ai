@@ -67,3 +67,14 @@ def test_train_and_predict_end_to_end(tmp_path, sim):
     assert healthy.alert_level == "OK"
     assert failing.failure_probability > healthy.failure_probability
     assert failing.alert_level in {"WARNING", "CRITICAL"}
+
+
+def test_batch_scoring(tmp_path, sim):
+    model_path = tmp_path / "m.joblib"
+    train(sim, source="simulated", out_path=model_path, reports_dir=tmp_path)
+    scored = MaintenancePredictor(model_path).assess_frame(sim.head(300))
+    assert len(scored) == 300
+    assert set(scored["alert_level"]) <= {"OK", "WARNING", "CRITICAL"}
+    assert scored["failure_probability"].between(0, 1).all()
+    risky = scored.sort_values("failure_probability").iloc[-1]
+    assert risky["reasons"]  # highest-risk reading comes with an explanation

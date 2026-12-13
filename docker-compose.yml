@@ -1,0 +1,27 @@
+# Single-site deployment: API, dashboard and one live camera monitor sharing the same
+# models/ and reports/ (incident database + snapshots).
+#   docker compose up -d
+# Add one "monitor-*" service per camera.
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    volumes: ["./models:/app/models", "./reports:/app/reports", "./configs:/app/configs"]
+    restart: unless-stopped
+
+  dashboard:
+    build: .
+    command: streamlit run app/dashboard.py --server.address 0.0.0.0 --server.port 8501
+    ports: ["8501:8501"]
+    volumes: ["./models:/app/models", "./reports:/app/reports", "./configs:/app/configs"]
+    restart: unless-stopped
+
+  monitor-gate-1:
+    build: .
+    command: >
+      python -m safetyai.vision.monitor --source ${CAMERA_GATE_1_URL:?set CAMERA_GATE_1_URL}
+      --camera gate-1 --zone construction --stride 2
+    environment:
+      - SAFETYAI_WEBHOOK_URL=${SAFETYAI_WEBHOOK_URL:-}
+    volumes: ["./models:/app/models", "./reports:/app/reports", "./configs:/app/configs"]
+    restart: unless-stopped

@@ -64,15 +64,36 @@ class MaintenancePredictor:
     def predict_frame(self, df: pd.DataFrame) -> pd.Series:
         return pd.Series(self.model.predict_proba(build_features(df))[:, 1], index=df.index)
 
+    def _level(self, proba: float) -> str:
+        if proba >= max(0.5, self.threshold):
+            return "CRITICAL"
+        return "WARNING" if proba >= self.threshold else "OK"
+
+    def assess_frame(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Score many readings at once (raw AI4I or snake_case columns). Returns ``df`` with
+        failure_probability, alert_level, likely_failure_modes and reasons columns added."""
+        x = build_features(df)
+        proba = self.model.predict_proba(x)[:, 1]
+        mode_probs = [est.predict_proba(x)[:, 1] for est in self.mode_model.estimators_]
+        out = df.copy()
+        out["failure_probability"] = proba.round(4)
+        out["alert_level"] = [self._level(p) for p in proba]
+        out["likely_failure_modes"] = [
+            "; ".join(FAILURE_MODE_NAMES[m] for m, mp in zip(self.modes, row) if mp >= 0.5)
+            for row in zip(*mode_probs)
+        ]
+        types = df["type"] if "type" in df else df["Type"]
+        out["reasons"] = [
+            "; ".join(rule_based_reasons(SensorReading(t, *vals)))
+            for t, vals in zip(types, x[["air_temp_k", "process_temp_k", "rpm", "torque_nm",
+                                         "tool_wear_min"]].itertuples(index=False))
+        ]
+        return out
+
     def assess(self, reading: SensorReading) -> RiskAssessment:
         x = build_features(pd.DataFrame([asdict(reading)]))
         proba = float(self.model.predict_proba(x)[0, 1])
-        if proba >= max(0.5, self.threshold):
-            level = "CRITICAL"
-        elif proba >= self.threshold:
-            level = "WARNING"
-        else:
-            level = "OK"
+        level = self._level(proba)
         mode_probs = [est.predict_proba(x)[0, 1] for est in self.mode_model.estimators_]
         likely = [FAILURE_MODE_NAMES[m] for m, p in zip(self.modes, mode_probs) if p >= 0.5]
         return RiskAssessment(round(proba, 4), level, likely, rule_based_reasons(reading))
