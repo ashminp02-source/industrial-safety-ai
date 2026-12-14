@@ -348,8 +348,8 @@ def page_overview() -> None:
     if df.empty:
         ui.section("Recent incidents")
         ui.empty_state(
-            "No incidents recorded yet.<br>When a video check or a live camera finds a worker "
-            "without the required PPE, it appears here with a photo as evidence."
+            "No incidents recorded yet.<br>When you save a photo or video check, or a live camera "
+            "finds a worker without the required PPE, it appears here with the photo as evidence."
         )
         with st.expander("For IT: connect a live camera"):
             st.markdown(
@@ -1080,7 +1080,11 @@ def page_models() -> None:
             if ov:
                 st.markdown("**Train vs. test** (similar numbers mean no overfitting)")
                 st.dataframe(
-                    pd.DataFrame(ov).T.rename(index=METRIC_NAMES, columns=str.title).round(3),
+                    pd.DataFrame(ov).T.rename(index=METRIC_NAMES, columns=str.title),
+                    column_config={
+                        c: st.column_config.NumberColumn(format="%.3f")
+                        for c in ("Train", "Test", "Gap")
+                    },
                     width="stretch",
                 )
 
