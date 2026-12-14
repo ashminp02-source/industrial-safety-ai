@@ -119,8 +119,9 @@ so expect slightly lower numbers on new footage.
 
 ![Forklift and missing vest](docs/images/demo_forklift.jpg)
 
-**Download the trained model:** [`ppe_yolo.pt` / `ppe_yolo.onnx` (GitHub Release)](https://github.com/ashminp02-source/industrial-safety-ai/releases/tag/ppe-yolo11s-v1),
-or run `make download-ppe`.
+**Use the trained model without training:** run `python -m safetyai.vision.download`, which
+fetches the [GitHub Release](https://github.com/ashminp02-source/industrial-safety-ai/releases/tag/ppe-yolo11s-v1)
+and puts `ppe_yolo.pt` and `ppe_yolo.onnx` into `models/`.
 
 ## Key design decisions
 

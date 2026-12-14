@@ -23,8 +23,7 @@ train-ppe:
 
 # Trained YOLO11s PPE weights from the GitHub Release (no GPU needed)
 download-ppe:
-	mkdir -p models
-	curl -L -o models/ppe_yolo.pt https://github.com/ashminp02-source/industrial-safety-ai/releases/download/ppe-yolo11s-v1/ppe_yolo.pt
+	python -m safetyai.vision.download
 
 # Whole-system helmet decision accuracy on the validation set
 evaluate-ppe:
