@@ -31,7 +31,13 @@ SAMPLES = {
 }
 SNAPSHOT_DIR = REPORTS_DIR / "snapshots"
 # Public demo (e.g. Hugging Face): each visitor gets a private, temporary incident log.
-DEMO = os.environ.get("SAFETYAI_DEMO", "").strip().lower() in {"1", "true", "yes"}
+# Streamlit Community Cloud runs apps from /mount/src, so a public deployment is always a demo.
+ON_STREAMLIT_CLOUD = Path("/mount/src").is_dir()
+DEMO = ON_STREAMLIT_CLOUD or os.environ.get("SAFETYAI_DEMO", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+}
 DEMO_TTL_S = 3 * 3600
 
 st.set_page_config(
@@ -107,6 +113,34 @@ def to_k(celsius: float) -> float:
 
 
 # ---- data access ----------------------------------------------------------------------
+@st.cache_resource(show_spinner="Setting up the demo: downloading and training the AI models…")
+def first_run_setup() -> None:
+    """Public demo only: get the models on the server's first start (runs once per server).
+
+    The PPE weights come from the GitHub release; the machine model is trained on AI4I 2020
+    (or on simulated data if the UCI website cannot be reached)."""
+    from safetyai.config import ensure_dirs
+
+    ensure_dirs()
+    if not PPE_WEIGHTS_PATH.exists():
+        try:
+            from safetyai.vision.download import download
+
+            download()
+        except Exception as e:  # the PPE page then shows how to fix it
+            print(f"PPE weights download failed: {e}")
+    if not MAINTENANCE_MODEL_PATH.exists():
+        from safetyai.maintenance.data import load_dataset
+        from safetyai.maintenance.train import train
+
+        try:
+            df, source = load_dataset("uci"), "uci"
+        except Exception as e:
+            print(f"UCI download failed ({e}); training on simulated data")
+            df, source = load_dataset("simulated"), "simulated"
+        train(df, source=source)
+
+
 @st.cache_resource(show_spinner="Loading machine model…")
 def load_predictor():
     from safetyai.maintenance.predict import MaintenancePredictor
@@ -1387,6 +1421,9 @@ if (ASSETS / "logo.svg").exists():
         st.logo(str(ASSETS / "logo.svg"), icon_image=str(ASSETS / "icon.svg"), size="large")
     except TypeError:  # Streamlit < 1.40 has no size argument
         st.logo(str(ASSETS / "logo.svg"), icon_image=str(ASSETS / "icon.svg"))
+
+if DEMO and not (PPE_WEIGHTS_PATH.exists() and MAINTENANCE_MODEL_PATH.exists()):
+    first_run_setup()
 
 ui.theme_switch()
 with st.sidebar:

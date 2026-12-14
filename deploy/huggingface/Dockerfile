@@ -1,4 +1,4 @@
-# Hugging Face Space (Docker SDK) for the public SafetyAI demo.
+# Docker image for a Hugging Face Space (Docker Spaces need a paid plan) or any Docker host.
 # The Space holds only this file and README.md: the code is cloned from GitHub at build
 # time, the PPE weights come from the GitHub release and the machine model is trained on
 # AI4I 2020. To update the demo after a push to GitHub: Space settings -> Factory rebuild.

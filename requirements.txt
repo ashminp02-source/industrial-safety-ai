@@ -1,0 +1,4 @@
+# For Streamlit Community Cloud (free hosting of the public demo).
+# CPU-only PyTorch: much smaller than the default GPU build.
+--extra-index-url https://download.pytorch.org/whl/cpu
+-e .[vision,dashboard]
