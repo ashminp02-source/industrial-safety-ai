@@ -42,9 +42,10 @@ def rule_based_reasons(r: SensorReading) -> list[str]:
     strain = r.tool_wear_min * r.torque_nm
     limit = OSF_LIMITS.get(r.type, 11_000)
     if diff < 8.6 and r.rpm < 1380:
-        reasons.append(f"Poor heat dissipation: temp difference {diff:.1f} K with {r.rpm:.0f} rpm")
+        reasons.append(f"Poor heat dissipation: machine only {diff:.1f} °C warmer than air "
+                       f"at {r.rpm:.0f} rpm")
     if power < 3500 or power > 9000:
-        reasons.append(f"Power {power:.0f} W outside safe band 3500-9000 W")
+        reasons.append(f"Power {power:.0f} W outside safe range 3500-9000 W")
     if strain > 0.9 * limit:
         reasons.append(f"Tool strain {strain:.0f} min*Nm near/over limit {limit} for type {r.type}")
     if r.tool_wear_min >= 200:

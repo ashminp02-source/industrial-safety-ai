@@ -83,6 +83,39 @@ section[data-testid="stSidebar"] .block-container {{ padding-top: 1.2rem; }}
   color:{INK_2}; text-align:center; }}
 .sa-empty code {{ color:{INK}; }}
 
+/* status banner: one plain-language sentence about the site */
+.sa-banner {{ display:flex; gap:16px; align-items:center; background:{SURFACE};
+  border:1px solid {BORDER}; border-left-width:4px; border-radius:12px;
+  padding:16px 20px; margin-bottom:18px; }}
+.sa-banner .sa-icon {{ font-size:1.3rem; width:28px; text-align:center; }}
+.sa-banner b {{ color:{INK}; font-size:1.08rem; display:block; }}
+.sa-banner span {{ color:{INK_2}; font-size:0.9rem; }}
+
+/* risk meter */
+.sa-meter {{ height:10px; border-radius:999px; background:{SURFACE_2};
+  border:1px solid {BORDER}; overflow:hidden; margin:10px 0 4px; }}
+.sa-meter div {{ height:100%; border-radius:999px; }}
+.sa-scale {{ display:flex; justify-content:space-between; color:{INK_2}; font-size:0.72rem; }}
+
+/* chips and checklist rows */
+.sa-chip {{ display:inline-block; padding:3px 10px; margin:0 6px 6px 0; border-radius:999px;
+  background:{SURFACE_2}; border:1px solid {BORDER}; color:{INK}; font-size:0.82rem; }}
+.sa-row {{ display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; padding:10px 0;
+  border-top:1px solid {BORDER}; color:{INK}; font-size:0.9rem; }}
+.sa-row:first-of-type {{ border-top:none; }}
+.sa-row b {{ min-width:86px; }}
+.sa-step {{ display:flex; gap:10px; align-items:center; margin:22px 0 10px; }}
+.sa-step i {{ font-style:normal; width:24px; height:24px; border-radius:50%;
+  background:{ACCENT}; color:#fff; font-size:0.8rem; font-weight:700;
+  display:flex; align-items:center; justify-content:center; }}
+.sa-step b {{ color:{INK}; font-size:1.02rem; font-weight:600; }}
+.sa-hint {{ color:{INK_2}; font-size:0.85rem; margin:-4px 0 10px; }}
+
+/* quick-action links */
+a[data-testid="stPageLink-NavLink"] {{ background:{SURFACE}; border:1px solid {BORDER};
+  border-radius:12px; padding:14px 16px; }}
+a[data-testid="stPageLink-NavLink"]:hover {{ border-color:{ACCENT}; }}
+
 /* streamlit widgets */
 div[data-testid="stMetric"] {{ background:{SURFACE}; border:1px solid {BORDER};
   border-radius:12px; padding:14px 16px; }}
@@ -95,13 +128,6 @@ div[data-testid="stFileUploader"] section {{ background:{SURFACE}; border-color:
 
 def inject_css() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
-
-
-def brand(version: str) -> None:
-    st.sidebar.markdown(
-        f'<div class="sa-brand"><div class="sa-logo">🦺</div><div><b>SafetyAI</b>'
-        f'<span>Industrial safety · v{html.escape(version)}</span></div></div>',
-        unsafe_allow_html=True)
 
 
 def page_header(eyebrow: str, title: str, subtitle: str = "") -> None:
@@ -146,6 +172,42 @@ def bullet_list(items: list[str]) -> str:
 
 def empty_state(message_html: str) -> None:
     st.markdown(f'<div class="sa-empty">{message_html}</div>', unsafe_allow_html=True)
+
+
+def banner(status: str, title: str, text: str = "") -> None:
+    color, icon = STATUS[status]
+    st.markdown(
+        f'<div class="sa-banner" style="border-left-color:{color}">'
+        f'<div class="sa-icon" style="color:{color}">{icon}</div><div>'
+        f'<b>{html.escape(title)}</b><span>{html.escape(text)}</span></div></div>',
+        unsafe_allow_html=True)
+
+
+def meter_html(value: float, status: str, left: str = "Low", right: str = "High") -> str:
+    color, _ = STATUS[status]
+    pct = max(2.0, min(100.0, value * 100))
+    return (f'<div class="sa-meter"><div style="width:{pct:.0f}%;background:{color}"></div>'
+            f'</div><div class="sa-scale"><span>{html.escape(left)}</span>'
+            f'<span>{html.escape(right)}</span></div>')
+
+
+def chips_html(items: list[str]) -> str:
+    return "".join(f'<span class="sa-chip">{html.escape(i)}</span>' for i in items)
+
+
+def check_item(state: str, label: str) -> str:
+    """One checklist entry. state: ok | bad | unknown. Icon + words, never colour alone."""
+    status, icon = {"ok": ("good", "✓"), "bad": ("critical", "✕"),
+                    "unknown": ("warning", "?")}[state]
+    color, _ = STATUS[status]
+    return (f'<span><i style="font-style:normal;color:{color};font-weight:700">{icon}</i> '
+            f'{html.escape(label)}</span>')
+
+
+def step(number: int, title: str, hint: str = "") -> None:
+    hint_html = f'<div class="sa-hint">{html.escape(hint)}</div>' if hint else ""
+    st.markdown(f'<div class="sa-step"><i>{number}</i><b>{html.escape(title)}</b></div>'
+                f'{hint_html}', unsafe_allow_html=True)
 
 
 def style_fig(fig, height: int = 300, legend: bool = False):
