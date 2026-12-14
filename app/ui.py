@@ -235,7 +235,7 @@ div[data-testid="stDataFrame"] { border-radius:10px; }
 .stTabs [data-baseweb="tab"] { padding:8px 14px; }
 .stTabs [aria-selected="true"] p { font-weight:650; }
 div[data-testid="stFileUploader"] section { background:var(--sa-surface); }
-.st-key-sa_theme_script, .st-key-sa_cookie_script { display:none; }
+.st-key-sa_theme_script, .st-key-sa_cookie_script, .st-key-sa_demo_cookie { display:none; }
 </style>
 """
 

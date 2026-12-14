@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import secrets
+import shutil
 import tempfile
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -26,6 +30,9 @@ SAMPLES = {
     "Forklift area": APP_DIR.parent / "docs" / "images" / "demo_forklift.jpg",
 }
 SNAPSHOT_DIR = REPORTS_DIR / "snapshots"
+# Public demo (e.g. Hugging Face): each visitor gets a private, temporary incident log.
+DEMO = os.environ.get("SAFETYAI_DEMO", "").strip().lower() in {"1", "true", "yes"}
+DEMO_TTL_S = 3 * 3600
 
 st.set_page_config(
     page_title="SafetyAI",
@@ -135,8 +142,41 @@ def get_detector():
         )
 
 
+def _prune_demo_dirs() -> None:
+    """Delete demo folders of visitors who left more than DEMO_TTL_S ago."""
+    for d in Path(tempfile.gettempdir()).glob("safetyai-demo-*"):
+        try:
+            if time.time() - d.stat().st_mtime > DEMO_TTL_S:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            pass
+
+
+def demo_id() -> str:
+    """Random private id of this visitor, kept in a cookie so a page reload keeps their log."""
+    cid = st.context.cookies.get("safetyai_demo", "")
+    if re.fullmatch(r"[0-9a-f]{32}", cid):
+        st.session_state["demo_id"] = cid
+    elif "demo_id" not in st.session_state:
+        st.session_state["demo_id"] = secrets.token_hex(16)
+        st.session_state["demo_cookie"] = True
+    return st.session_state["demo_id"]
+
+
+def incident_paths() -> tuple[Path, Path]:
+    """Incident database and snapshot folder. In demo mode they are private to this visitor."""
+    if not DEMO:
+        return DEFAULT_DB, SNAPSHOT_DIR
+    d = Path(tempfile.gettempdir()) / f"safetyai-demo-{demo_id()}"
+    if not d.exists():
+        _prune_demo_dirs()
+        d.mkdir(parents=True, exist_ok=True)
+    os.utime(d)  # keep it alive while the visitor is active
+    return d / "incidents.db", d / "snapshots"
+
+
 def incidents() -> pd.DataFrame:
-    df = IncidentStore(DEFAULT_DB).frame()
+    df = IncidentStore(incident_paths()[0]).frame()
     if not df.empty:
         df["type"] = df["issue"].map(describe_issue).str.capitalize()
         df["date"] = df["ts_utc"].dt.date
@@ -761,14 +801,15 @@ def worker_rows(report) -> str:
 def save_photo_incidents(report, vis, camera: str) -> int:
     import cv2
 
-    SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
-    store, n = IncidentStore(DEFAULT_DB), 0
+    db, snap_dir = incident_paths()
+    snap_dir.mkdir(parents=True, exist_ok=True)
+    store, n = IncidentStore(db), 0
     for p in report.people:
         for code in p.issues:
             inc = Incident(camera, report.zone, p.person_id, code, describe_issue(code))
             stamp = inc.ts_utc.replace(":", "").replace("-", "")
             name = re.sub(r"[^A-Za-z0-9_-]+", "-", f"{camera}_{stamp}_p{p.person_id}_{code}")
-            snap = SNAPSHOT_DIR / f"{name}.jpg"
+            snap = snap_dir / f"{name}.jpg"
             cv2.imwrite(str(snap), vis)
             inc.snapshot = str(snap)
             store.add(inc)
@@ -801,6 +842,12 @@ def page_ppe() -> None:
     )
 
     ui.step(2, "Add a photo or a video")
+    if DEMO:
+        st.caption(
+            ":material/lock: Public demo: your photos and saved incidents are private to your "
+            "visit and are deleted after a few hours. Please do not upload photos of people "
+            "without their permission."
+        )
     tab_photo, tab_video = st.tabs(["Photo", "Video"])
     with tab_photo:
         up = st.file_uploader(
@@ -839,14 +886,26 @@ def page_ppe() -> None:
                 f.write(up.read())
                 path = f.name
             bar = st.progress(0.0, text="Checking video…")
-            cfg = MonitorConfig(camera=camera, zone=zone, stride=2, confirm_frames=4, window=6)
-            stats = SafetyMonitor(detector, cfg).run(
-                path,
-                progress=lambda done, total: bar.progress(
-                    min(1.0, done / total) if total else 0.0,
-                    text=f"Checking video… frame {done} of {total}",
-                ),
+            db, snap_dir = incident_paths()
+            cfg = MonitorConfig(
+                camera=camera,
+                zone=zone,
+                stride=2,
+                confirm_frames=4,
+                window=6,
+                snapshot_dir=snap_dir,
+                db_path=db,
             )
+            try:
+                stats = SafetyMonitor(detector, cfg).run(
+                    path,
+                    progress=lambda done, total: bar.progress(
+                        min(1.0, done / total) if total else 0.0,
+                        text=f"Checking video… frame {done} of {total}",
+                    ),
+                )
+            finally:
+                Path(path).unlink(missing_ok=True)
             bar.empty()
             Path(path).unlink(missing_ok=True)
             if stats["incidents"]:
@@ -1223,8 +1282,13 @@ def page_help() -> None:
         ),
         (
             "Where are photos and incidents stored?",
-            "Only on this computer, in the project's reports folder. Nothing is sent to the "
-            "internet.",
+            (
+                "In this public demo, only for your visit: other visitors cannot see them, and "
+                "they are deleted a few hours after you leave."
+                if DEMO
+                else "Only on this computer, in the project's reports folder. Nothing is sent "
+                "to the internet."
+            ),
         ),
         (
             "How do I connect a live camera?",
@@ -1281,6 +1345,14 @@ def maybe_welcome() -> None:
         welcome()
 
 
+def remember_demo_visitor() -> None:
+    """Demo mode: store the visitor's private id in a cookie (1 day)."""
+    if DEMO:
+        vid = demo_id()
+        if st.session_state.pop("demo_cookie", False):
+            ui.run_script(ui.set_cookie_script("safetyai_demo", vid, days=1), key="sa_demo_cookie")
+
+
 # ---- navigation -----------------------------------------------------------------------
 PAGES = {
     "overview": st.Page(page_overview, title="Overview", icon=":material/dashboard:", default=True),
@@ -1319,6 +1391,7 @@ if (ASSETS / "logo.svg").exists():
 ui.theme_switch()
 with st.sidebar:
     maybe_welcome()
+    remember_demo_visitor()
 ui.sidebar_status(
     [
         ("Machine model", MAINTENANCE_MODEL_PATH.exists()),
