@@ -28,7 +28,10 @@ SAMPLES = {
 SNAPSHOT_DIR = REPORTS_DIR / "snapshots"
 
 st.set_page_config(
-    page_title="SafetyAI", page_icon="🦺", layout="wide", initial_sidebar_state="expanded"
+    page_title="SafetyAI",
+    page_icon=str(ASSETS / "icon.svg"),
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 ui.inject_css()
 
@@ -166,7 +169,7 @@ def hbar(values: pd.Series, fmt: str, height_per_bar: int = 34, xmax: float | No
             marker_color=ui.SERIES_1,
             text=[format(v, fmt) for v in s.values],
             textposition="outside",
-            textfont=dict(color=ui.INK),
+            textfont=dict(color=ui.CHART_INK),
             cliponaxis=False,
             hovertemplate="%{y}<br><b>%{x:" + fmt + "}</b><extra></extra>",
         )
@@ -177,7 +180,7 @@ def hbar(values: pd.Series, fmt: str, height_per_bar: int = 34, xmax: float | No
         showticklabels=False,
         showline=False,
     )
-    fig.update_yaxes(tickfont=dict(color=ui.INK))
+    fig.update_yaxes(tickfont=dict(color=ui.CHART_INK))
     return ui.style_fig(fig, max(160, height_per_bar * len(s) + 40))
 
 
@@ -201,16 +204,16 @@ def shift_chart(shift: pd.DataFrame, threshold: float):
             y=failed["risk"],
             mode="markers",
             name="Really failed",
-            marker=dict(symbol="x", size=9, color=color, line=dict(width=2, color=ui.SURFACE)),
+            marker=dict(symbol="x", size=9, color=color),
             hovertemplate="Reading %{x}<br>Really failed · risk %{y:.0%}<extra></extra>",
         )
     )
     fig.add_hline(
         y=threshold,
-        line=dict(color=ui.INK_2, width=1, dash="dash"),
+        line=dict(color=ui.CHART_INK, width=1, dash="dash"),
         annotation_text=f"Alarm level {threshold:.0%}",
         annotation_position="top right",
-        annotation_font=dict(color=ui.INK_2),
+        annotation_font=dict(color=ui.CHART_INK),
     )
     fig.update_yaxes(range=[0, 1.08], tickformat=".0%")
     fig.update_xaxes(title_text="Reading number")
@@ -566,7 +569,7 @@ def check_one_machine(predictor) -> None:
         with st.container(border=True):
             st.markdown("**Failure risk**")
             show(ui.risk_gauge(a.failure_probability, predictor.threshold, status))
-            st.caption(f"The black line is the alarm level ({predictor.threshold:.0%}).")
+            st.caption(f"The grey marker is the alarm level ({predictor.threshold:.0%}).")
         why = a.reasons or ["All readings are inside normal operating limits."]
         if a.likely_failure_modes:
             why = [f"Likely problem: {m.lower()}" for m in a.likely_failure_modes] + why
@@ -771,7 +774,7 @@ def page_ppe() -> None:
         label_visibility="collapsed",
     )
     c2.markdown(
-        f'<div style="padding-top:6px"><span style="color:{ui.INK_2}">Required here: '
+        f'<div style="padding-top:6px"><span class="sa-muted">Required here: '
         f"</span>{ui.chips_html(detector.policy.required(zone))}</div>",
         unsafe_allow_html=True,
     )
@@ -1066,6 +1069,7 @@ if (ASSETS / "logo.svg").exists():
     except TypeError:  # Streamlit < 1.40 has no size argument
         st.logo(str(ASSETS / "logo.svg"), icon_image=str(ASSETS / "icon.svg"))
 
+ui.theme_switch()
 ui.sidebar_status(
     [
         ("Machine model", MAINTENANCE_MODEL_PATH.exists()),

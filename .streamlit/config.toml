@@ -1,4 +1,23 @@
-[theme]
+# Two themes: users switch with the "Appearance" control in the sidebar (or the
+# top-right menu). Dark is applied on a user's first visit.
+[theme.dark]
+base = "dark"
+primaryColor = "#2f86eb"
+backgroundColor = "#0a1120"
+secondaryBackgroundColor = "#17233a"
+textColor = "#e7ecf4"
+font = "sans serif"
+baseRadius = "8px"
+borderColor = "#24324a"
+showWidgetBorder = true
+
+[theme.dark.sidebar]
+backgroundColor = "#070d1a"
+secondaryBackgroundColor = "#121c30"
+textColor = "#d6deea"
+borderColor = "#1a2740"
+
+[theme.light]
 base = "light"
 primaryColor = "#257de0"
 backgroundColor = "#f4f6f9"
@@ -9,7 +28,7 @@ baseRadius = "8px"
 borderColor = "#dde3ea"
 showWidgetBorder = true
 
-[theme.sidebar]
+[theme.light.sidebar]
 backgroundColor = "#0c1a2e"
 secondaryBackgroundColor = "#16273f"
 textColor = "#d6deea"
