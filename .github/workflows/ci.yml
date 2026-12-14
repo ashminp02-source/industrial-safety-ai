@@ -28,7 +28,7 @@ jobs:
         run: pytest -q
       - name: Train maintenance model on the official UCI data
         run: python -m safetyai.maintenance.train --source uci
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: maintenance-report-py${{ matrix.python-version }}
           path: reports/
