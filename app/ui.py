@@ -208,6 +208,16 @@ section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="
 .sa-step b { color:var(--sa-ink); font-size:1rem; font-weight:650; }
 .sa-hint { color:var(--sa-ink2); font-size:.84rem; margin:-2px 0 10px 36px; }
 
+/* help page */
+.sa-guide { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+.sa-guide .sa-card h3 { display:flex; gap:8px; align-items:center; }
+.sa-guide .sa-card h3 svg { color: var(--sa-accent); margin-right:8px; vertical-align:-3px; }
+.sa-guide .sa-card h3 .sa-num { margin-right:8px; }
+.sa-guide .sa-card p { color:var(--sa-ink2); font-size:.86rem; margin:6px 0 0; }
+.sa-num { display:inline-flex; width:22px; height:22px; border-radius:50%;
+  background:var(--sa-accent); color:#fff !important; font-size:.75rem; font-weight:700;
+  align-items:center; justify-content:center; flex:0 0 22px; }
+
 /* quick-action links */
 .stMain a[data-testid="stPageLink-NavLink"] { background:var(--sa-surface);
   border:1px solid var(--sa-border); border-radius:12px; padding:14px 16px;
@@ -225,7 +235,7 @@ div[data-testid="stDataFrame"] { border-radius:10px; }
 .stTabs [data-baseweb="tab"] { padding:8px 14px; }
 .stTabs [aria-selected="true"] p { font-weight:650; }
 div[data-testid="stFileUploader"] section { background:var(--sa-surface); }
-.st-key-sa_theme_script { display:none; }
+.st-key-sa_theme_script, .st-key-sa_cookie_script { display:none; }
 </style>
 """
 
@@ -309,6 +319,18 @@ def banner(status: str, title: str, text: str = "") -> None:
     )
 
 
+def guide_cards(items: list[tuple[str, str, str]]) -> None:
+    """Grid of cards: (icon name or step number, title, text)."""
+    cards = []
+    for ic, title, text in items:
+        head = f'<span class="sa-num">{ic}</span>' if ic.isdigit() else icon(ic, "currentColor")
+        cards.append(
+            f'<div class="sa-card"><h3>{head}{html.escape(title)}</h3>'
+            f"<p>{html.escape(text)}</p></div>"
+        )
+    st.markdown(f'<div class="sa-guide">{"".join(cards)}</div>', unsafe_allow_html=True)
+
+
 def chips_html(items: list[str]) -> str:
     return "".join(f'<span class="sa-chip">{html.escape(i)}</span>' for i in items)
 
@@ -386,15 +408,23 @@ def _apply_theme_js(name: str | None) -> str:
 </script>"""
 
 
-def _run_script(script: str) -> None:
-    """Run a small trusted script of our own (st.iframe; older Streamlit: components)."""
-    with st.container(key="sa_theme_script"):  # hidden by CSS; the script still runs
+def run_script(script: str, key: str = "sa_theme_script") -> None:
+    """Run a small trusted script of our own in a hidden frame (st.iframe, or components)."""
+    with st.container(key=key):  # hidden by CSS; the script still runs
         if hasattr(st, "iframe"):
             st.iframe(script, height=1)
         else:  # older Streamlit
             import streamlit.components.v1 as components
 
             components.html(script, height=0)
+
+
+def set_cookie_script(name: str, value: str, days: int = 365) -> str:
+    return (
+        "<script>window.parent.document.cookie = "
+        f"{json.dumps(f'{name}={value}; path=/; max-age={days * 86400}; SameSite=Lax')};"
+        "</script>"
+    )
 
 
 def theme_switch() -> None:
@@ -426,10 +456,10 @@ def theme_switch() -> None:
     pending = st.session_state.pop("sa_theme_pending", None)
     with st.sidebar:
         if pending:
-            _run_script(_apply_theme_js(pending))
+            run_script(_apply_theme_js(pending))
         elif "sa_theme_init" not in st.session_state:
             st.session_state["sa_theme_init"] = True
-            _run_script(_apply_theme_js(None))
+            run_script(_apply_theme_js(None))
 
 
 # ---- charts ------------------------------------------------------------------------------

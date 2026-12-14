@@ -62,6 +62,27 @@ ACTIONS = {
 }
 
 
+FEATURE_NAMES = {
+    "rpm": "Spindle speed",
+    "temp_diff_k": "Machine minus room temperature",
+    "strain_minnm": "Tool strain (wear × load)",
+    "power_w": "Power",
+    "tool_wear_min": "Tool usage time",
+    "torque_nm": "Load (torque)",
+    "process_temp_k": "Machine temperature",
+    "air_temp_k": "Room temperature",
+    "type_code": "Product quality",
+}
+METRIC_NAMES = {
+    "accuracy": "Accuracy",
+    "balanced_accuracy": "Balanced accuracy",
+    "roc_auc": "ROC-AUC",
+    "pr_auc": "PR-AUC",
+    "recall": "Failures caught (recall)",
+    "precision": "Alarms correct (precision)",
+}
+
+
 def zone_name(zone: str) -> str:
     return ZONE_NAMES.get(zone, zone.replace("_", " ").capitalize())
 
@@ -846,6 +867,17 @@ def page_ppe() -> None:
                 )
 
 
+def fit_for_screen(img: np.ndarray, max_h: int = 620, max_w: int = 1400) -> np.ndarray:
+    """Shrink tall (portrait) photos so the result fits on one screen."""
+    import cv2
+
+    h, w = img.shape[:2]
+    scale = min(1.0, max_h / h if h > w else max_w / w)
+    if scale >= 1.0:
+        return img
+    return cv2.resize(img, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+
+
 def photo_result(detector, img, zone: str, source: str) -> None:
     ui.step(3, "Result", f"Photo: {source}")
     with st.spinner("Checking the photo…"):
@@ -871,12 +903,13 @@ def photo_result(detector, img, zone: str, source: str) -> None:
             "See the list below. Red boxes in the photo mark the problems.",
         )
     left, right = st.columns([3, 2], gap="medium")
-    left.image(vis[:, :, ::-1], width="stretch")
+    left.image(fit_for_screen(vis)[:, :, ::-1], width="stretch")
     with right:
         if n:
             ui.card(
                 "Workers",
-                "✓ wearing  ·  ✕ missing  ·  ? not visible in the photo",
+                "✓ wearing  ·  ✕ missing  ·  ? not visible (hidden or out of frame; "
+                "only a hidden helmet counts as a problem)",
                 worker_rows(report),
             )
         if report.forklifts:
@@ -886,9 +919,24 @@ def photo_result(detector, img, zone: str, source: str) -> None:
             with st.container(border=True):
                 st.markdown("**Save to the incident log?**")
                 camera = st.text_input("Camera / location", "photo-check")
-                if st.button("Save incidents", type="primary", icon=":material/save:"):
+                done = st.session_state.setdefault("saved_photos", set())
+                key = (source, zone, camera)
+                if key in done:
+                    n_saved = st.session_state.get("saved_count")
+                    st.success(
+                        f"Saved {plural(n_saved, 'incident')} with the photo."
+                        if n_saved
+                        else "Saved to the incident log."
+                    )
+                elif st.button("Save incidents", type="primary", icon=":material/save:"):
                     saved = save_photo_incidents(report, vis, camera)
-                    st.success(f"Saved {plural(saved, 'incident')} with the photo.")
+                    done.add(key)
+                    st.session_state["saved_count"] = saved
+                    st.rerun()
+                if key in done:
+                    st.page_link(
+                        PAGES["incidents"], label="Open the incident log", icon=":material/report:"
+                    )
 
 
 # ---- model accuracy -------------------------------------------------------------------
@@ -1013,7 +1061,7 @@ def page_models() -> None:
             st.markdown("**What matters most** (drop in score when a reading is hidden)")
             imp = pd.Series(
                 {
-                    k.replace("_", " ").capitalize(): max(v, 0)
+                    FEATURE_NAMES.get(k, k.replace("_", " ").capitalize()): max(v, 0)
                     for k, v in m["permutation_importance_pr_auc"].items()
                 }
             )
@@ -1031,7 +1079,202 @@ def page_models() -> None:
             )
             if ov:
                 st.markdown("**Train vs. test** (similar numbers mean no overfitting)")
-                st.dataframe(pd.DataFrame(ov).T.rename(columns=str.title), width="stretch")
+                st.dataframe(
+                    pd.DataFrame(ov).T.rename(index=METRIC_NAMES, columns=str.title).round(3),
+                    width="stretch",
+                )
+
+
+# ---- help -------------------------------------------------------------------------------
+QUICK_START = [
+    (
+        "1",
+        "Check a photo",
+        "Open PPE check, choose the work area and upload a site photo, or click a sample photo.",
+    ),
+    (
+        "2",
+        "Read the result",
+        "Each worker gets a checklist: ✓ wearing, ✕ missing, "
+        "? not visible. Red boxes in the photo mark the problems.",
+    ),
+    (
+        "3",
+        "Save and review",
+        "Click Save incidents. The incident, with the photo as evidence, "
+        "appears in Safety incidents and on the Overview.",
+    ),
+]
+
+
+def page_help() -> None:
+    ui.page_header(
+        "Help",
+        "How to use SafetyAI",
+        "A short guide for first-time users. No technical knowledge needed.",
+    )
+    ui.banner(
+        "good",
+        "What SafetyAI does",
+        "It checks site photos and videos for missing safety equipment (helmet, vest, "
+        "boots, gloves, goggles) and warns you about machines that are likely to fail.",
+    )
+
+    ui.section("Quick start", "Your first check takes about one minute")
+    ui.guide_cards(QUICK_START)
+    st.markdown("")
+    c1, c2 = st.columns(2)
+    c1.page_link(
+        PAGES["ppe"], label="Start: check a photo", icon=":material/photo_camera:", width="stretch"
+    )
+    c2.page_link(
+        PAGES["machine"],
+        label="Check a machine",
+        icon=":material/precision_manufacturing:",
+        width="stretch",
+    )
+
+    ui.section("The pages")
+    ui.guide_cards(
+        [
+            (
+                "chart",
+                "Overview",
+                "The site at a glance: today's incidents, machines to "
+                "inspect, and shortcuts to the main tasks.",
+            ),
+            (
+                "alert",
+                "Safety incidents",
+                "Every saved violation with its evidence photo. Filter by "
+                "camera, problem and date, and download a CSV report for audits.",
+            ),
+            (
+                "camera",
+                "PPE check",
+                "Check a photo, or a video frame by frame. Choose the work area "
+                "first: each area has its own required equipment.",
+            ),
+            (
+                "gauge",
+                "Machine health",
+                "Enter sensor readings, or click an example, to get a "
+                "failure risk with the reasons and what to do. Shift overview lists the machines "
+                "to inspect first.",
+            ),
+            (
+                "check",
+                "Model accuracy",
+                "How well the AI performs on data it never saw in training, "
+                "explained in plain words.",
+            ),
+            (
+                "layers",
+                "Appearance",
+                "Switch between the Dark and Light theme at the bottom of the "
+                "menu. Your choice is remembered in this browser.",
+            ),
+        ]
+    )
+
+    ui.section("Reading the colours")
+    st.markdown(
+        '<div class="sa-card">'
+        + "".join(
+            f'<div class="sa-row">{ui.badge(st_, label)}<span>{text}</span></div>'
+            for st_, label, text in [
+                ("good", "OK / Safe", "Nothing to do."),
+                ("warning", "Inspect / Watch", "Check soon; something is outside normal."),
+                (
+                    "critical",
+                    "Problem / Stop",
+                    "Act now: a worker is missing PPE or a machine is likely to fail.",
+                ),
+            ]
+        )
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+    st.caption("Each status also has its own symbol (●, ▲, ■) so it never relies on colour alone.")
+
+    ui.section("Questions")
+    faq = [
+        (
+            'What does "? not visible" mean?',
+            "The item could not be seen, for example boots hidden behind a box or a worker cut off "
+            "by the edge of the photo. Only a hidden helmet is counted as a problem, because "
+            "helmets are easy to see; flagging hidden boots or gloves would cause false alarms.",
+        ),
+        (
+            "Which photos work best?",
+            "Clear, well-lit photos where workers are at least a few centimetres tall on screen. "
+            "Very small, blurry or heavily blocked workers can be missed, so treat the result as "
+            "a safety aid, not a replacement for a supervisor.",
+        ),
+        (
+            "Is the machine data real?",
+            "The model was trained and tested on the public AI4I 2020 dataset. The Shift overview "
+            "uses simulated readings for demonstration. Upload your own CSV under "
+            "Machine health → Upload readings to score real data.",
+        ),
+        (
+            "Where are photos and incidents stored?",
+            "Only on this computer, in the project's reports folder. Nothing is sent to the "
+            "internet.",
+        ),
+        (
+            "How do I connect a live camera?",
+            "Ask IT to run: python -m safetyai.vision.monitor --source <camera URL> --camera "
+            "<name>. Confirmed violations then appear in Safety incidents automatically.",
+        ),
+    ]
+    for q, a in faq:
+        with st.expander(q):
+            st.markdown(a)
+
+    st.markdown("")
+    if st.button("Show the welcome tour again", icon=":material/tour:"):
+        st.session_state.pop("welcome_done", None)
+        st.session_state["welcome_force"] = True
+        st.rerun()
+
+
+@st.dialog("Welcome to SafetyAI", width="large", on_dismiss=lambda: _close_welcome())
+def welcome() -> None:
+    st.markdown(
+        "SafetyAI helps keep a site safe in two ways: it **checks photos and videos for "
+        "missing safety equipment**, and it **warns you about machines that may fail**."
+    )
+    ui.guide_cards(QUICK_START)
+    st.caption("You can open this guide any time from **Help** in the menu.")
+    c1, c2, c3 = st.columns(3)
+    if c1.button(
+        "Try a sample photo", type="primary", icon=":material/photo_camera:", width="stretch"
+    ):
+        _close_welcome()
+        st.session_state["ppe_sample"] = str(SAMPLES["Warehouse"])
+        st.switch_page(PAGES["ppe"])
+    if c2.button("Read the guide", icon=":material/menu_book:", width="stretch"):
+        _close_welcome()
+        st.switch_page(PAGES["help"])
+    if c3.button("Close", width="stretch"):
+        _close_welcome()
+        st.rerun()
+
+
+def _close_welcome() -> None:
+    st.session_state["welcome_done"] = True
+    st.session_state["welcome_cookie"] = True
+    st.session_state.pop("welcome_force", None)
+
+
+def maybe_welcome() -> None:
+    """Show the tour once per browser (remembered with a cookie), or when asked from Help."""
+    if st.session_state.pop("welcome_cookie", False):
+        ui.run_script(ui.set_cookie_script("safetyai_welcome", "seen"), key="sa_cookie_script")
+    seen = st.context.cookies.get("safetyai_welcome") == "seen"
+    if st.session_state.get("welcome_force") or not (seen or st.session_state.get("welcome_done")):
+        welcome()
 
 
 # ---- navigation -----------------------------------------------------------------------
@@ -1049,6 +1292,7 @@ PAGES = {
         icon=":material/precision_manufacturing:",
         url_path="machine-health",
     ),
+    "help": st.Page(page_help, title="How to use", icon=":material/help:", url_path="help"),
     "models": st.Page(
         page_models, title="Model accuracy", icon=":material/verified:", url_path="model-accuracy"
     ),
@@ -1058,6 +1302,7 @@ nav = st.navigation(
         "Monitor": [PAGES["overview"], PAGES["incidents"]],
         "Check": [PAGES["ppe"], PAGES["machine"]],
         "About the AI": [PAGES["models"]],
+        "Help": [PAGES["help"]],
     }
 )
 
@@ -1068,6 +1313,8 @@ if (ASSETS / "logo.svg").exists():
         st.logo(str(ASSETS / "logo.svg"), icon_image=str(ASSETS / "icon.svg"))
 
 ui.theme_switch()
+with st.sidebar:
+    maybe_welcome()
 ui.sidebar_status(
     [
         ("Machine model", MAINTENANCE_MODEL_PATH.exists()),
