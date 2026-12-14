@@ -5,6 +5,16 @@
 ![License](https://img.shields.io/badge/license-AGPL--3.0-green)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ashminp02-source/industrial-safety-ai/blob/main/notebooks/train_ppe_colab.ipynb)
 
+**[▶ Try the live demo](https://safetyai-demo.streamlit.app)**: upload a site photo or use a
+sample, no install needed. (If the app is asleep, click "Yes, get this app back up" and wait
+about a minute.)
+
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://safetyai-demo.streamlit.app)
+
+| Site overview | PPE check | Machine health |
+|---|---|---|
+| ![Site overview](docs/images/dashboard_overview.jpg) | ![PPE check result](docs/images/dashboard_ppe.jpg) | ![Machine health check](docs/images/dashboard_machine.jpg) |
+
 An end-to-end, fully open-source system that applies machine learning to two of the most
 common causes of industrial accidents:
 
