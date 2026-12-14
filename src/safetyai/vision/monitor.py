@@ -24,6 +24,7 @@ import os
 import re
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -105,11 +106,15 @@ class SafetyMonitor:
         return incidents
 
     def run(self, source: str, save: Path | None = None, show: bool = False,
-            max_frames: int | None = None, reconnect_attempts: int = 10) -> dict:
+            max_frames: int | None = None, reconnect_attempts: int = 10,
+            progress: Callable[[int, int], None] | None = None) -> dict:
+        """Process ``source``. ``progress(frames_read, total_frames)`` is called after each
+        processed frame (total is 0 for live streams)."""
         import cv2
 
         is_stream = source.isdigit() or "://" in source
         cap = cv2.VideoCapture(int(source) if source.isdigit() else source)
+        total = 0 if is_stream else int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         writer, frame_no, processed, n_incidents, failures = None, 0, 0, 0, 0
         t0 = time.monotonic()
         try:
@@ -132,6 +137,8 @@ class SafetyMonitor:
                 processed += 1
                 report, vis, _ = self.detector.check(frame, self.cfg.zone, track=True)
                 n_incidents += len(self.handle(report, vis, time.monotonic()))
+                if progress:
+                    progress(frame_no, total)
                 if save:
                     if writer is None:
                         fps = (cap.get(cv2.CAP_PROP_FPS) or 25) / self.cfg.stride
