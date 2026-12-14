@@ -221,7 +221,7 @@ def shift_chart(shift: pd.DataFrame, threshold: float):
 
 
 def show(fig) -> None:
-    st.plotly_chart(fig, use_container_width=True, config=ui.PLOTLY_CONFIG)
+    st.plotly_chart(fig, width="stretch", config=ui.PLOTLY_CONFIG)
 
 
 def fix_box(problem: str, command: str) -> None:
@@ -245,7 +245,7 @@ def page_overview() -> None:
     n7 = int((df["ts_utc"] >= today - timedelta(days=6)).sum()) if not df.empty else 0
     at_risk = None
     if predictor:
-        shift = todays_shift(int(now.dayofyear))
+        shift = todays_shift(int(now.day_of_year))
         at_risk = int((predictor.predict_frame(shift) >= predictor.threshold).sum())
 
     if n_today:
@@ -304,7 +304,7 @@ def page_overview() -> None:
             PAGES["ppe"],
             label="Check a site photo or video",
             icon=":material/photo_camera:",
-            use_container_width=True,
+            width="stretch",
         )
         st.caption("Find workers without a helmet, vest or boots.")
     with a2:
@@ -312,7 +312,7 @@ def page_overview() -> None:
             PAGES["machine"],
             label="Check a machine",
             icon=":material/precision_manufacturing:",
-            use_container_width=True,
+            width="stretch",
         )
         st.caption("Enter sensor readings and get a failure risk.")
     with a3:
@@ -320,7 +320,7 @@ def page_overview() -> None:
             PAGES["incidents"],
             label="Review safety incidents",
             icon=":material/report:",
-            use_container_width=True,
+            width="stretch",
         )
         st.caption("Evidence photos, filters and a CSV report.")
 
@@ -353,7 +353,7 @@ def page_overview() -> None:
             ui.empty_state("Evidence photos of incidents appear here.")
         else:
             row = snaps.iloc[0]
-            st.image(row["snapshot"], use_container_width=True)
+            st.image(row["snapshot"], width="stretch")
             st.caption(
                 f"{row['ts_utc']:%d %b %Y, %H:%M} UTC · {row['camera']} · "
                 f"Worker {row['person_id']} · {row['type']}"
@@ -438,7 +438,7 @@ def page_incidents() -> None:
         cols = st.columns(3)
         for i, (_, row) in enumerate(snaps.iterrows()):
             with cols[i % 3]:
-                st.image(row["snapshot"], use_container_width=True)
+                st.image(row["snapshot"], width="stretch")
                 st.caption(f"{row['ts_utc']:%d %b, %H:%M} · {row['camera']} · {row['type']}")
 
     ui.section("All records", "Newest first")
@@ -451,7 +451,7 @@ def page_incidents() -> None:
             "Problem": view["type"],
         }
     )
-    st.dataframe(table, use_container_width=True, hide_index=True)
+    st.dataframe(table, width="stretch", hide_index=True)
     st.download_button(
         "Download report (CSV)",
         view.drop(columns=["date"]).to_csv(index=False),
@@ -533,7 +533,7 @@ def check_one_machine(predictor) -> None:
         st.markdown("**Try an example**")
         cols = st.columns(2) * 2
         for col, name in zip(cols, PRESETS):
-            col.button(name, on_click=apply_preset, args=(name,), use_container_width=True)
+            col.button(name, on_click=apply_preset, args=(name,), width="stretch")
         st.markdown("**Or enter the current readings**")
         q = st.selectbox(
             "Product quality",
@@ -594,7 +594,7 @@ def shift_overview(predictor) -> None:
     n = c1.slider("Readings in the shift", 100, 1000, 400, 50)
     st.session_state.setdefault("shift_seed", 7)
     c2.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-    if c2.button("Simulate another shift", icon=":material/refresh:", use_container_width=True):
+    if c2.button("Simulate another shift", icon=":material/refresh:", width="stretch"):
         st.session_state.shift_seed += 1
     shift = simulate_ai4i(n=n, seed=int(st.session_state.shift_seed))
     scored = predictor.assess_frame(shift)
@@ -647,7 +647,7 @@ def shift_overview(predictor) -> None:
                 }
             ),
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
             column_config={
                 "Failure risk": st.column_config.ProgressColumn(
                     "Failure risk", format="percent", min_value=0, max_value=1
@@ -695,7 +695,7 @@ def score_csv(predictor) -> None:
             ui.kpi(label, str(int(counts.get(lvl, 0))), "readings", ui.LEVEL_STATUS[lvl], label)
     st.dataframe(
         scored.sort_values("failure_probability", ascending=False),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config={
             "failure_probability": st.column_config.ProgressColumn(
@@ -788,9 +788,7 @@ def page_ppe() -> None:
         st.caption("No photo at hand? Try a sample:")
         s_cols = st.columns(len(SAMPLES) + 2)
         for col, (name, path) in zip(s_cols, SAMPLES.items()):
-            if path.exists() and col.button(
-                name, icon=":material/image:", use_container_width=True
-            ):
+            if path.exists() and col.button(name, icon=":material/image:", width="stretch"):
                 st.session_state.ppe_sample = str(path)
         img, source = None, None
         if up is not None:
@@ -873,7 +871,7 @@ def photo_result(detector, img, zone: str, source: str) -> None:
             "See the list below. Red boxes in the photo mark the problems.",
         )
     left, right = st.columns([3, 2], gap="medium")
-    left.image(vis[:, :, ::-1], use_container_width=True)
+    left.image(vis[:, :, ::-1], width="stretch")
     with right:
         if n:
             ui.card(
@@ -954,7 +952,7 @@ def page_models() -> None:
                 curves = ROOT / "runs" / "ppe" / "results.png"
                 if curves.exists():
                     st.markdown("**Training curves** (validation loss flattens: no overfitting)")
-                    st.image(str(curves), use_container_width=True)
+                    st.image(str(curves), width="stretch")
     else:
         fix_box("The PPE test report is missing.", "python -m safetyai.vision.download")
 
@@ -1029,11 +1027,11 @@ def page_models() -> None:
                     index=["Did not fail", "Really failed"],
                     columns=["Model said OK", "Model raised alarm"],
                 ),
-                use_container_width=True,
+                width="stretch",
             )
             if ov:
                 st.markdown("**Train vs. test** (similar numbers mean no overfitting)")
-                st.dataframe(pd.DataFrame(ov).T.rename(columns=str.title), use_container_width=True)
+                st.dataframe(pd.DataFrame(ov).T.rename(columns=str.title), width="stretch")
 
 
 # ---- navigation -----------------------------------------------------------------------

@@ -225,7 +225,7 @@ div[data-testid="stDataFrame"] { border-radius:10px; }
 .stTabs [data-baseweb="tab"] { padding:8px 14px; }
 .stTabs [aria-selected="true"] p { font-weight:650; }
 div[data-testid="stFileUploader"] section { background:var(--sa-surface); }
-iframe[title="st.iframe"], .stElementContainer:has(> iframe[height="0"]) { display:none; }
+.st-key-sa_theme_script { display:none; }
 </style>
 """
 
@@ -386,11 +386,21 @@ def _apply_theme_js(name: str | None) -> str:
 </script>"""
 
 
+def _run_script(script: str) -> None:
+    """Run a small trusted script of our own (st.iframe; older Streamlit: components)."""
+    with st.container(key="sa_theme_script"):  # hidden by CSS; the script still runs
+        if hasattr(st, "iframe"):
+            st.iframe(script, height=1)
+        else:  # older Streamlit
+            import streamlit.components.v1 as components
+
+            components.html(script, height=0)
+
+
 def theme_switch() -> None:
     """Dark / Light buttons in the sidebar. Dark is the default for first-time visitors;
     a user's choice is remembered in their browser. The active button is highlighted by
     CSS from the page's colour scheme, so it is always right without a rerun."""
-    import streamlit.components.v1 as components
 
     def _choose(name: str) -> None:
         st.session_state["sa_theme_pending"] = name
@@ -403,7 +413,7 @@ def theme_switch() -> None:
         icon=":material/dark_mode:",
         on_click=_choose,
         args=("Dark",),
-        use_container_width=True,
+        width="stretch",
     )
     c2.button(
         "Light",
@@ -411,15 +421,15 @@ def theme_switch() -> None:
         icon=":material/light_mode:",
         on_click=_choose,
         args=("Light",),
-        use_container_width=True,
+        width="stretch",
     )
     pending = st.session_state.pop("sa_theme_pending", None)
     with st.sidebar:
         if pending:
-            components.html(_apply_theme_js(pending), height=0)
+            _run_script(_apply_theme_js(pending))
         elif "sa_theme_init" not in st.session_state:
             st.session_state["sa_theme_init"] = True
-            components.html(_apply_theme_js(None), height=0)
+            _run_script(_apply_theme_js(None))
 
 
 # ---- charts ------------------------------------------------------------------------------
