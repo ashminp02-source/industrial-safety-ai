@@ -53,7 +53,7 @@ def test_zone_specific_rules(policy):
 
 
 def test_unseen_required_item_is_flagged_in_strict_mode(policy):
-    policy.flag_unseen_ppe = True
+    policy.strict_ppe = ["helmet", "vest", "boots", "gloves", "goggles"]
     r = evaluate([person(0), item("helmet", 30, 0)], policy, "construction")
     assert r.people[0].not_detected == ["boots", "vest"]
 
@@ -83,9 +83,21 @@ def test_duplicate_person_boxes_merged(policy):
     assert len(evaluate(dets, policy).people) == 1
 
 
-def test_unseen_item_not_flagged_by_default(policy):
+def test_default_only_missing_helmet_flagged_when_unseen(policy):
+    # Boots/vest not seen (maybe hidden): no alert. Helmet not seen: alert.
+    r = evaluate([person(0)], policy, "construction")
+    assert r.people[0].not_detected == ["helmet"]
     r = evaluate([person(0), item("helmet", 30, 0)], policy, "construction")
-    assert r.people[0].not_detected == [] and r.people[0].compliant
+    assert r.people[0].compliant
+
+
+def test_tiny_far_away_person_not_judged_on_unseen_items(policy):
+    policy.min_person_height_px = 80
+    tiny = person(0, w=20, h=50)
+    assert evaluate([tiny], policy, "construction").people[0].compliant
+    # ...but an explicitly detected violation still counts
+    r = evaluate([tiny, item("no_helmet", 2, 0, 15, 10)], policy, "construction")
+    assert r.people[0].missing == ["helmet"]
 
 
 def test_far_worker_behind_forklift_is_not_near(policy):

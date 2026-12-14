@@ -17,13 +17,23 @@ zones:
 # depth (ground line), triggers a "near forklift" alert. The forklift driver is ignored.
 forklift_proximity_person_heights: 1.0
 
-# Detections below this confidence are ignored.
-min_confidence: 0.35
+# Detections below this confidence are ignored. 0.45 gave the best per-worker decisions on
+# the validation set (python -m safetyai.vision.evaluate).
+min_confidence: 0.45
 
-# Alert only on explicit violations (the model sees "no_helmet", "no_vest", ...) by default.
-# Set true for strict mode: also alert when required PPE is not visible at all (e.g. boots
-# hidden behind a pallet). Strict mode catches more but raises more false alarms.
-flag_unseen_ppe: false
+# Required PPE that raises an alert when it is simply NOT SEEN on a worker.
+# Measured on 453 labelled workers (validation set), helmet decisions:
+#   strict_ppe: [helmet] -> catches 83% of no-helmet workers, 82% of alerts correct
+#   strict_ppe: []       -> catches 62% of no-helmet workers, 98% of alerts correct Everything else
+# alerts only when the model explicitly sees the violation ("no_boots", "no_gloves", ...).
+# Helmets are large and at head height, so a missing helmet is reliable to flag; boots and
+# gloves are often hidden behind objects, and flagging them would cause false alarms.
+# Use [helmet, vest, boots, gloves, goggles] for maximum strictness.
+strict_ppe: [helmet]
+
+# Workers smaller than this (pixels tall) are not judged on unseen items. 0 = judge
+# everyone (best on the validation set); raise it for very wide-angle cameras.
+min_person_height_px: 0
 
 # Danger zones where nobody may stand (e.g. press, crane swing radius, loading dock edge).
 # Polygons use normalised frame coordinates: (0, 0) top-left, (1, 1) bottom-right.

@@ -17,13 +17,19 @@ Both modules are served by a **FastAPI** REST service and a **Streamlit** contro
 dashboard. The project is tested with **pytest**, checked by **GitHub Actions** CI and
 packaged with **Docker Compose**.
 
+![PPE compliance on a loading dock](docs/images/demo_warehouse.jpg)
+*Trained model on an unseen validation image (zone policy: helmet, vest, boots). It flags the
+forklift driver for no helmet without raising a "near forklift" alarm for him, flags the
+workers in street clothes, and passes the worker in full PPE (#3). One error: the distant
+worker #2 is flagged "helmet?" because the model didn't detect their helmet.*
+
 ## What it does on a real site
 
 | Need on the shop floor | How SafetyAI handles it |
 |---|---|
 | Watch existing CCTV cameras | Reads RTSP/HTTP streams, video files or webcams; reconnects automatically when a camera drops |
 | Know *who* is unsafe, not just *that* someone is | ByteTrack keeps an ID for each worker across frames |
-| No alarm fatigue | An alert fires only when a violation persists across frames (default: 6 of 10), with a 60 s cooldown per worker and violation. By default it alerts only on explicit violations ("no helmet" seen), not on items that are just out of view |
+| No alarm fatigue | An alert fires only when a violation persists across frames (default: 6 of 10), with a 60 s cooldown per worker and violation. A missing helmet alerts even when "no helmet" isn't explicitly detected; boots and gloves, which are often hidden, alert only on an explicit "no boots" or "no gloves" |
 | Fewer forklift false alarms | Ground-plane check: a worker far behind a forklift isn't flagged just because their boxes overlap in the 2D image. The forklift driver is ignored |
 | Different rules per area | YAML zone policies (e.g. goggles only in the welding bay) and danger-zone polygons (press, crane radius, dock edge) |
 | Evidence for safety audits | Every incident goes to a database (SQLite) with time, camera, zone, worker ID and an annotated snapshot. Daily and per-type reports export to CSV |
@@ -31,9 +37,10 @@ packaged with **Docker Compose**.
 | Score machine data the plant already exports | Batch scoring of historian/SCADA CSV exports (CLI, API and dashboard upload) |
 | Run on edge hardware | Export to ONNX, TensorRT (NVIDIA Jetson) or OpenVINO (Intel) |
 
-In a test on site footage, multi-frame confirmation plus explicit-violation alerting cut
-alerts from **36 to 3**, all correct (a worker with no helmet and no vest). Processing ran
-at **25 FPS on a 4-core CPU** (YOLO11n, 640 px).
+In a test on site footage, multi-frame confirmation plus per-item alert rules cut alerts
+from **36 to 2**, both correct (a worker with no helmet and no vest). Processing ran at
+**11 FPS on a 4-core CPU** with the full YOLO11s model (25 FPS with YOLO11n), which is enough
+for CCTV. A GPU or a TensorRT export is much faster.
 
 ```
                 ┌──────────────┐   detections   ┌────────────────────┐
@@ -76,12 +83,44 @@ Official AI4I 2020 data: 10,000 readings, 3.4% failures, stratified 20% test set
 
 ### PPE detection
 
-Construction-PPE, 200 validation images.
+**Detector:** YOLO11s fine-tuned on Construction-PPE (800 training images) for 150 epochs
+at 640 px on a free Colab T4 GPU. Scored on 200 unseen validation images.
 
 | Run | mAP50 | mAP50-95 | Precision | Recall |
 |---|---|---|---|---|
 | CPU smoke test (YOLO11n, 5 epochs, 416 px) | 0.572 | 0.375 | 0.815 | 0.520 |
-| Full training (YOLO11s, up to 150 epochs with early stopping, 640 px, GPU) | _one click: [Colab notebook](https://colab.research.google.com/github/ashminp02-source/industrial-safety-ai/blob/main/notebooks/train_ppe_colab.ipynb)_ | | | |
+| **Full training (YOLO11s, 150 epochs, 640 px, GPU)** | **0.799** | **0.582** | **0.884** | **0.751** |
+
+Per-class mAP50-95: Person 0.80, vest 0.75, helmet 0.69, gloves 0.67, goggles 0.66,
+boots 0.62, forklift 0.61; explicit-violation classes are harder (no_boots 0.62,
+no_vest 0.49, no_gloves 0.46, no_helmet 0.44, no_goggle 0.18), because they have fewer
+examples and depend on small visual cues.
+
+**Overfitting check:** validation losses fall and then flatten alongside the training
+losses; they never turn upwards.
+
+![Training curves](docs/images/training_curves.png)
+
+**Whole-system evaluation.** mAP scores boxes; a safety officer cares whether each
+*worker* gets the right decision. `python -m safetyai.vision.evaluate` runs the full
+pipeline (detector + compliance rules) on the validation set and compares the helmet
+decision for every labelled worker (453 workers, 173 without a helmet):
+
+| Alert setting | Right decision | No-helmet workers caught | Alerts that are correct | False-alarm rate |
+|---|---|---|---|---|
+| Alert only when "no helmet" is detected | 85.2% | 62.4% | **98.2%** | **0.7%** |
+| **Also alert when no helmet is seen (default)** | **86.5%** | **82.7%** | 82.2% | 11.1% |
+
+The default favours catching unsafe workers. In live video, the multi-frame confirmation
+filters out many of the single-image false alarms counted here. Sites that need near-zero
+false alarms can switch to the first setting with one line in `configs/zone_policy.yaml`.
+The settings were chosen on this validation set (the dataset has no separate test split),
+so expect slightly lower numbers on new footage.
+
+![Forklift and missing vest](docs/images/demo_forklift.jpg)
+
+**Download the trained model:** [`ppe_yolo.pt` / `ppe_yolo.onnx` (GitHub Release)](https://github.com/ashminp02-source/industrial-safety-ai/releases/tag/ppe-yolo11s-v1),
+or run `make download-ppe`.
 
 ## Key design decisions
 

@@ -73,8 +73,8 @@ def test_track_id_becomes_person_id():
 
 
 def test_unseen_ppe_can_be_disabled():
-    policy = ZonePolicy(zones={"z": ["helmet"]}, default_zone="z", flag_unseen_ppe=False)
-    r = evaluate([Detection("Person", 0.9, (0, 0, 10, 30))], policy)
+    policy = ZonePolicy(zones={"z": ["helmet"]}, default_zone="z", strict_ppe=[])
+    r = evaluate([Detection("Person", 0.9, (0, 0, 100, 300))], policy)
     assert r.people[0].compliant
 
 

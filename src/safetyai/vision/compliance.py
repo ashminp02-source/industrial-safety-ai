@@ -110,8 +110,14 @@ class ZonePolicy:
     zones: dict[str, list[str]]
     default_zone: str
     forklift_distance: float = 1.0
-    min_confidence: float = 0.35
-    flag_unseen_ppe: bool = False
+    min_confidence: float = 0.45
+    # Required items that raise an alert when simply not seen (not only when "no_<item>" is
+    # detected). Helmets are large and at head height, so almost always visible; boots and
+    # gloves are often hidden, so by default they alert only on explicit "no_" detections.
+    strict_ppe: list[str] = field(default_factory=lambda: ["helmet"])
+    # People smaller than this (pixels) are not judged on unseen items. 0 = judge everyone
+    # (best on the Construction-PPE validation set; raise it for very wide-angle cameras).
+    min_person_height_px: float = 0.0
     restricted_areas: dict[str, Polygon] = field(default_factory=dict)
 
     @classmethod
@@ -121,8 +127,9 @@ class ZonePolicy:
             zones={k: v["required_ppe"] for k, v in cfg["zones"].items()},
             default_zone=cfg["default_zone"],
             forklift_distance=cfg.get("forklift_proximity_person_heights", 1.0),
-            min_confidence=cfg.get("min_confidence", 0.35),
-            flag_unseen_ppe=cfg.get("flag_unseen_ppe", False),
+            min_confidence=cfg.get("min_confidence", 0.45),
+            strict_ppe=list(cfg.get("strict_ppe", ["helmet"])),
+            min_person_height_px=cfg.get("min_person_height_px", 0.0),
             restricted_areas={k: [tuple(pt) for pt in v]
                               for k, v in (cfg.get("restricted_areas") or {}).items()},
         )
@@ -209,8 +216,10 @@ def evaluate(detections: list[Detection], policy: ZonePolicy, zone: str | None =
         wearing = sorted(lbl for lbl in labels if lbl in PPE_ITEMS)
         missing = sorted({VIOLATION_TO_ITEM[lbl] for lbl in labels if lbl in VIOLATION_TO_ITEM}
                          - set(wearing))
-        not_detected = (sorted(set(required) - set(wearing) - set(missing))
-                        if policy.flag_unseen_ppe else [])
+        big_enough = person.box[3] - person.box[1] >= policy.min_person_height_px
+        not_detected = (sorted((set(required) & set(policy.strict_ppe))
+                               - set(wearing) - set(missing))
+                        if big_enough else [])
         near = any(near_forklift(person.box, f.box, policy.forklift_distance)
                    for f in forklifts)
         areas = []
