@@ -236,6 +236,14 @@ div[data-testid="stDataFrame"] { border-radius:10px; }
 .stTabs [aria-selected="true"] p { font-weight:650; }
 div[data-testid="stFileUploader"] section { background:var(--sa-surface); }
 .st-key-sa_theme_script, .st-key-sa_cookie_script, .st-key-sa_demo_cookie { display:none; }
+/* Narrow screens: KPI cards and quick actions wrap to 2 per row instead of squeezing. */
+.stMain [data-testid="stHorizontalBlock"]:has(.sa-kpi),
+.stMain [data-testid="stHorizontalBlock"]:has([data-testid="stPageLink"]) {
+  flex-wrap: wrap; row-gap: 1rem; }
+.stMain [data-testid="stHorizontalBlock"]:has(.sa-kpi) > [data-testid="stColumn"],
+.stMain [data-testid="stHorizontalBlock"]:has([data-testid="stPageLink"])
+  > [data-testid="stColumn"] {
+  min-width: 230px; flex: 1 1 230px; }
 </style>
 """
 
