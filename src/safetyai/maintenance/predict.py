@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """Inference: turn a sensor reading into a risk score, alert level and explanation."""
 
 from __future__ import annotations

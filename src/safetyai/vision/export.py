@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """Export the PPE detector for edge / production inference.
 
 Usage::

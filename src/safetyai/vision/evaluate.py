@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """System-level evaluation: does the full pipeline (detector + compliance rules) make the
 right helmet decision for each worker?
 

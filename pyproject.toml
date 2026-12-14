@@ -9,6 +9,7 @@ description = "Open-source AI/ML toolkit for industrial safety: PPE compliance d
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "AGPL-3.0-only" }
+authors = [{ name = "ashminp02" }]
 dependencies = [
     "numpy>=1.26",
     "pandas>=2.0",

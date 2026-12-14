@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """PPE compliance logic on top of raw object detections.
 
 The detector finds boxes for people, PPE items (helmet, vest, ...), explicit violations

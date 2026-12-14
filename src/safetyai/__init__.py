@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """SafetyAI: open-source AI/ML toolkit for industrial safety.
 
 Modules

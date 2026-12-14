@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 import pytest
 
 from safetyai.vision.compliance import Detection, ZonePolicy, evaluate

@@ -1,0 +1,21 @@
+SafetyAI: Open-Source AI for Industrial Safety
+Copyright (C) 2026 ashminp02
+
+This program is free software: you can redistribute it and/or modify it under the terms of
+the GNU Affero General Public License as published by the Free Software Foundation,
+version 3 (see LICENSE). It is distributed WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+If you modify this program and let users interact with it over a network, you must offer
+them the complete corresponding source code of your version (AGPL-3.0, section 13).
+
+Third-party components and data
+- Ultralytics YOLO: AGPL-3.0 (https://github.com/ultralytics/ultralytics)
+- Construction-PPE dataset: CC BY 4.0 (Ultralytics)
+- AI4I 2020 Predictive Maintenance dataset: CC BY 4.0 (UCI Machine Learning Repository,
+  S. Matzka, 2020)
+- Streamlit, FastAPI, scikit-learn, pandas, NumPy, OpenCV, Plotly: their own open-source
+  licenses (Apache-2.0, MIT or BSD)
+
+The trained PPE model weights (GitHub release "ppe-yolo11s-v1") are derived from YOLO11
+and the Construction-PPE dataset and are shared under AGPL-3.0.

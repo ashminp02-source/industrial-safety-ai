@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """PPE compliance check on single images.
 
 Usage::
@@ -14,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import cv2
@@ -29,6 +32,10 @@ SHORT = {"missing": "no {}", "unseen": "{}?", "restricted": "IN {}"}
 class PPEDetector:
     def __init__(self, weights: Path | str = PPE_WEIGHTS_PATH, policy: ZonePolicy | None = None,
                  imgsz: int = 640, device: str | None = None):
+        # Security and privacy: never pip-install packages at runtime and send no usage
+        # statistics. Set these variables to "false" yourself to change this.
+        os.environ.setdefault("YOLO_AUTOINSTALL", "false")
+        os.environ.setdefault("YOLO_OFFLINE", "true")
         from ultralytics import YOLO  # heavy import kept local
 
         self.model = YOLO(str(weights))

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """Design system for the SafetyAI dashboard.
 
 Two themes, dark (default) and light, chosen by the user. Streamlit's own light/dark

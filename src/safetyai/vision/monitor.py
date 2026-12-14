@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """Live safety monitor for CCTV streams, video files and webcams.
 
 - ByteTrack follows each worker, so alerts are per person, not per frame.

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """Safety incident storage (SQLite) and alert notifications (webhooks).
 
 SQLite needs no server and is enough for one site; the schema is plain SQL, so moving to

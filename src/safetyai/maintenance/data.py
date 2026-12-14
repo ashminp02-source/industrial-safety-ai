@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """Data loading for the AI4I 2020 Predictive Maintenance dataset.
 
 Real data

@@ -1,18 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """REST API: ``uvicorn safetyai.api:app --reload`` then open http://127.0.0.1:8000/docs"""
 
 from __future__ import annotations
 
-import io
 from functools import lru_cache
 from typing import Literal
 
-import numpy as np
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from safetyai import __version__
 from safetyai.config import MAINTENANCE_MODEL_PATH, PPE_WEIGHTS_PATH
 from safetyai.events import DEFAULT_DB
+from safetyai.uploads import (
+    MAX_CSV_BYTES,
+    MAX_IMAGE_BYTES,
+    UploadError,
+    decode_image,
+    read_csv_limited,
+)
 
 INCIDENT_DB = DEFAULT_DB
 
@@ -67,14 +74,24 @@ def predict_failure(reading: SensorIn) -> dict:
     return maintenance_predictor().assess(SensorReading(**reading.model_dump())).to_dict()
 
 
+async def read_limited(file: UploadFile, limit: int) -> bytes:
+    """Read at most ``limit`` bytes; a larger upload is rejected (HTTP 413)."""
+    data = await file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, f"File too large (limit {limit // (1024 * 1024)} MB)")
+    return data
+
+
 @app.post("/maintenance/predict-batch")
 async def predict_failure_batch(file: UploadFile = File(...)) -> dict:
     """Score a CSV export of readings (AI4I or snake_case column names)."""
     import pandas as pd
 
+    data = await read_limited(file, MAX_CSV_BYTES)
     try:
-        df = pd.read_csv(io.BytesIO(await file.read()))
-        scored = maintenance_predictor().assess_frame(df)
+        scored = maintenance_predictor().assess_frame(read_csv_limited(data))
+    except UploadError as e:
+        raise HTTPException(400, str(e)) from e
     except (KeyError, ValueError, pd.errors.ParserError) as e:
         raise HTTPException(400, f"Could not score CSV: {e}") from e
     return {
@@ -102,12 +119,11 @@ def incidents_summary() -> dict:
 
 @app.post("/ppe/check")
 async def check_ppe(file: UploadFile = File(...), zone: str | None = Query(None)) -> dict:
-    import cv2
-
-    data = np.frombuffer(await file.read(), np.uint8)
-    image = cv2.imdecode(data, cv2.IMREAD_COLOR)
-    if image is None:
-        raise HTTPException(400, "Upload a valid image (jpg/png)")
+    data = await read_limited(file, MAX_IMAGE_BYTES)
+    try:
+        image = decode_image(data)
+    except UploadError as e:
+        raise HTTPException(400, str(e)) from e
     detector = ppe_detector()
     try:
         report, _, dets = detector.check(image, zone)

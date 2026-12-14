@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """Fine-tune a YOLO detector on the open Construction-PPE dataset.
 
 The dataset (CC BY 4.0, Ultralytics, ~1,000 annotated site images, 12 classes incl.

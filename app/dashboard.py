@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """SafetyAI control-room dashboard.  Run: ``python -m streamlit run app/dashboard.py``"""
 
 from __future__ import annotations
@@ -21,6 +23,14 @@ from safetyai import __version__
 from safetyai.config import MAINTENANCE_MODEL_PATH, PPE_WEIGHTS_PATH, REPORTS_DIR, ROOT
 from safetyai.events import DEFAULT_DB, Incident, IncidentStore
 from safetyai.maintenance.data import simulate_ai4i
+from safetyai.uploads import (
+    MAX_VIDEO_BYTES,
+    UploadError,
+    check_size,
+    clean_name,
+    decode_image,
+    read_csv_limited,
+)
 from safetyai.vision.compliance import describe_issue
 
 APP_DIR = Path(__file__).resolve().parent
@@ -39,6 +49,11 @@ DEMO = ON_STREAMLIT_CLOUD or os.environ.get("SAFETYAI_DEMO", "").strip().lower()
     "yes",
 }
 DEMO_TTL_S = 3 * 3600
+if DEMO:  # visitors see a short error message; full details go to the server log only
+    st.set_option("client.showErrorDetails", "type")
+# Public demo limits, so one visitor cannot slow the shared server down for everyone.
+DEMO_VIDEO_BYTES = 50 * 1024 * 1024
+DEMO_VIDEO_FRAMES = 1800  # about one minute at 30 frames per second
 
 st.set_page_config(
     page_title="SafetyAI",
@@ -777,7 +792,10 @@ def score_csv(predictor) -> None:
     if not up:
         return
     try:
-        scored = predictor.assess_frame(pd.read_csv(up))
+        scored = predictor.assess_frame(read_csv_limited(up.getvalue()))
+    except UploadError as e:
+        st.error(str(e))
+        return
     except (KeyError, ValueError) as e:
         st.error(f"Could not read this file. Check the column names. ({e})")
         return
@@ -894,8 +912,11 @@ def page_ppe() -> None:
                 st.session_state.ppe_sample = str(path)
         img, source = None, None
         if up is not None:
-            img = cv2.imdecode(np.frombuffer(up.getvalue(), np.uint8), cv2.IMREAD_COLOR)
-            source = up.name
+            try:
+                img = decode_image(up.getvalue())
+                source = up.name
+            except UploadError as e:
+                st.error(str(e))
         elif st.session_state.get("ppe_sample"):
             img = cv2.imread(st.session_state.ppe_sample)
             source = Path(st.session_state.ppe_sample).name
@@ -910,14 +931,30 @@ def page_ppe() -> None:
         up = st.file_uploader(
             "Site video", type=["mp4", "avi", "mov", "mkv"], label_visibility="collapsed"
         )
-        camera = st.text_input(
-            "Camera name", "upload-1", help="Shown in the incident log, e.g. gate-1."
+        if DEMO:
+            st.caption("Public demo: videos up to 50 MB; the first minute is checked.")
+        camera = clean_name(
+            st.text_input(
+                "Camera name",
+                "upload-1",
+                max_chars=40,
+                help="Shown in the incident log, e.g. gate-1.",
+            ),
+            "upload-1",
         )
         if up and st.button("Check video", type="primary", icon=":material/play_arrow:"):
             from safetyai.vision.monitor import MonitorConfig, SafetyMonitor
 
-            with tempfile.NamedTemporaryFile(suffix=Path(up.name).suffix, delete=False) as f:
-                f.write(up.read())
+            try:
+                check_size(up.getvalue(), DEMO_VIDEO_BYTES if DEMO else MAX_VIDEO_BYTES, "video")
+            except UploadError as e:
+                st.error(str(e))
+                return
+            suffix = Path(up.name).suffix.lower()
+            if suffix not in {".mp4", ".avi", ".mov", ".mkv"}:
+                suffix = ".mp4"
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as f:
+                f.write(up.getvalue())
                 path = f.name
             bar = st.progress(0.0, text="Checking video…")
             db, snap_dir = incident_paths()
@@ -933,6 +970,7 @@ def page_ppe() -> None:
             try:
                 stats = SafetyMonitor(detector, cfg).run(
                     path,
+                    max_frames=DEMO_VIDEO_FRAMES if DEMO else None,
                     progress=lambda done, total: bar.progress(
                         min(1.0, done / total) if total else 0.0,
                         text=f"Checking video… frame {done} of {total}",
@@ -941,7 +979,6 @@ def page_ppe() -> None:
             finally:
                 Path(path).unlink(missing_ok=True)
             bar.empty()
-            Path(path).unlink(missing_ok=True)
             if stats["incidents"]:
                 ui.banner(
                     "critical",
@@ -1011,7 +1048,10 @@ def photo_result(detector, img, zone: str, source: str) -> None:
             st.markdown("")
             with st.container(border=True):
                 st.markdown("**Save to the incident log?**")
-                camera = st.text_input("Camera / location", "photo-check")
+                camera = clean_name(
+                    st.text_input("Camera / location", "photo-check", max_chars=40),
+                    "photo-check",
+                )
                 done = st.session_state.setdefault("saved_photos", set())
                 key = (source, zone, camera)
                 if key in done:
@@ -1437,7 +1477,8 @@ ui.sidebar_status(
     ]
 )
 st.sidebar.caption(
-    f"SafetyAI v{__version__} · open data: AI4I 2020 (UCI) and Construction-PPE, both CC BY 4.0."
+    f"SafetyAI v{__version__} · © 2026 ashminp02 · AGPL-3.0 license. "
+    "Open data: AI4I 2020 (UCI) and Construction-PPE, both CC BY 4.0."
 )
 
 nav.run()

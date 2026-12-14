@@ -37,3 +37,10 @@ gatherUsageStats = false
 
 [client]
 toolbarMode = "viewer"
+
+[server]
+# Security: keep cross-site request protection and CORS on, and cap upload size (MB).
+# The app adds its own limits per file type (see src/safetyai/uploads.py).
+enableXsrfProtection = true
+enableCORS = true
+maxUploadSize = 200

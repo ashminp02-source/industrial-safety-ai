@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """Batch-score a CSV of machine readings (e.g. a shift export from the plant historian/SCADA).
 
 Accepted columns: the AI4I names (``Type``, ``Air temperature [K]``, ...) or

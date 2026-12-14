@@ -229,6 +229,16 @@ docs/            data sources, Colab guide, model cards
 All data and tools are open source; see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 The code is AGPL-3.0, because it builds on Ultralytics YOLO (AGPL-3.0).
 
+## License and copyright
+
+Copyright (C) 2026 ashminp02. SafetyAI is free software under the
+[GNU Affero General Public License v3.0](LICENSE): you may use, study, share and change it,
+but if you share it, or run a changed version as a website or service, you must keep this
+copyright notice and publish your full source code under the same license. See
+[NOTICE](NOTICE) for third-party components and data.
+
+Security problems: please report them privately, as described in [SECURITY.md](SECURITY.md).
+
 ## Limitations and next steps
 
 - AI4I 2020 is a synthetic dataset modelled on real milling machines. Before deploying on

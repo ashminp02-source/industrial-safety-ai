@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 ashminp02
 """Feature engineering grounded in the physics of the machining process."""
 
 from __future__ import annotations
