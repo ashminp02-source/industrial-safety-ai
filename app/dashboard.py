@@ -569,7 +569,7 @@ def check_one_machine(predictor) -> None:
         with st.container(border=True):
             st.markdown("**Failure risk**")
             show(ui.risk_gauge(a.failure_probability, predictor.threshold, status))
-            st.caption(f"The grey marker is the alarm level ({predictor.threshold:.0%}).")
+            st.caption(f"Red zone = alarm: flagged at {predictor.threshold:.0%} risk or more.")
         why = a.reasons or ["All readings are inside normal operating limits."]
         if a.likely_failure_modes:
             why = [f"Likely problem: {m.lower()}" for m in a.likely_failure_modes] + why

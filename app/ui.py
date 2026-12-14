@@ -472,8 +472,9 @@ def risk_gauge(value: float, threshold: float, status: str):
                 bar=dict(color=color, thickness=0.32),
                 bgcolor=CHART_GRID,
                 borderwidth=0,
+                steps=[dict(range=[threshold * 100, 100], color="rgba(220,60,61,0.22)")],
                 threshold=dict(
-                    line=dict(color=CHART_INK, width=4), thickness=0.85, value=threshold * 100
+                    line=dict(color="#dc3c3d", width=3), thickness=1, value=threshold * 100
                 ),
             ),
         )
